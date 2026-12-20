@@ -1,6 +1,9 @@
+import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:mizaniya/core/database/app_database.dart';
 import 'package:mizaniya/core/di/dependency_injection.dart';
 import 'package:mizaniya/core/routing/routes.dart';
 import 'package:mizaniya/my_app.dart';
@@ -12,7 +15,10 @@ void main() {
 
   setUp(() async {
     await getIt.reset();
-    await setupDependencyInjection(initialLocation: AppRoutes.dashboard);
+    await setupDependencyInjection(
+      database: AppDatabase.forTesting(NativeDatabase.memory()),
+      initialLocation: AppRoutes.dashboard,
+    );
   });
 
   tearDown(() async {
@@ -29,5 +35,9 @@ void main() {
     expect(find.text('Total Balance'), findsOneWidget);
     expect(find.text('0.00 DA'), findsNWidgets(3));
     expect(find.text('100% Local & Private'), findsOneWidget);
+
+    // Unmount the widget tree and drain Drift's 0ms stream cleanup timer.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(Duration.zero);
   });
 }
