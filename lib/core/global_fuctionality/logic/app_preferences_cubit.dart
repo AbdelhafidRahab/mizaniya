@@ -1,27 +1,46 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:mizaniya/core/global_fuctionality/data/models/app_preferences.dart';
+import 'package:mizaniya/core/global_fuctionality/data/repos/settings_repository.dart';
 import 'package:mizaniya/core/money/currency_config.dart';
 
-/// Holds global reactive preferences (theme mode, primary currency, billing
-/// cycle start day).
-///
-/// Backed by in-memory state initially and wired to local Drift storage once
-/// the database layer is added.
+/// Holds global reactive preferences persisted to Drift via
+/// [SettingsRepository].
 class AppPreferencesCubit extends Cubit<AppPreferences> {
-  AppPreferencesCubit() : super(const AppPreferences());
+  AppPreferencesCubit(this._settings) : super(const AppPreferences());
 
-  void setThemeMode(ThemeMode mode) {
+  final SettingsRepository _settings;
+  StreamSubscription<Map<String, String>>? _subscription;
+
+  void watchPreferences() {
+    unawaited(_subscription?.cancel());
+    _subscription = _settings.watchAll().listen((raw) {
+      emit(AppPreferences.fromMap(raw));
+    });
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
     emit(state.copyWith(themeMode: mode));
+    await _settings.setString(PreferenceKeys.themeMode, mode.name);
   }
 
-  void setCurrency(CurrencyConfig currency) {
+  Future<void> setCurrency(CurrencyConfig currency) async {
     emit(state.copyWith(currency: currency));
+    await _settings.setString(PreferenceKeys.defaultCurrency, currency.code);
   }
 
-  void setFirstDayOfMonth(int day) {
+  Future<void> setFirstDayOfMonth(int day) async {
     if (day < 1 || day > 28) return;
     emit(state.copyWith(firstDayOfMonth: day));
+    await _settings.setString(PreferenceKeys.firstDayOfMonth, day.toString());
+  }
+
+  @override
+  Future<void> close() async {
+    await _subscription?.cancel();
+    return super.close();
   }
 }
