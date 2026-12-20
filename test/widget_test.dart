@@ -1,0 +1,33 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import 'package:mizaniya/core/di/dependency_injection.dart';
+import 'package:mizaniya/core/routing/routes.dart';
+import 'package:mizaniya/my_app.dart';
+
+void main() {
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  setUp(() async {
+    await getIt.reset();
+    await setupDependencyInjection(initialLocation: AppRoutes.dashboard);
+  });
+
+  tearDown(() async {
+    await getIt.reset();
+  });
+
+  testWidgets('launches into Overview dashboard with navigation shell', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Overview'), findsWidgets);
+    expect(find.text('Total Balance'), findsOneWidget);
+    expect(find.text('0.00 DA'), findsNWidgets(3));
+    expect(find.text('100% Local & Private'), findsOneWidget);
+  });
+}

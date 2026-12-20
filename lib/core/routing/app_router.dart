@@ -1,0 +1,130 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:mizaniya/core/routing/routes.dart';
+import 'package:mizaniya/core/widgets/empty_state.dart';
+import 'package:mizaniya/features/dashboard/ui/dashboard_screen.dart';
+import 'package:mizaniya/features/home/ui/home_shell_screen.dart';
+import 'package:mizaniya/features/splash/ui/splash_screen.dart';
+
+/// Creates the application [GoRouter] with a branded splash route and an
+/// adaptive 5-tab shell.
+GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
+  return GoRouter(
+    initialLocation: initialLocation,
+    routes: [
+      GoRoute(
+        path: AppRoutes.splash,
+        builder: (context, state) => const SplashScreen(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return HomeShellScreen(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.dashboard,
+                builder: (context, state) => const DashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.transactions,
+                builder: (context, state) => const _SectionScaffold(
+                  title: 'Transactions',
+                  icon: Icons.receipt_long_rounded,
+                  emptyTitle: 'No transactions yet',
+                  emptyMessage:
+                      'Log income, expenses, and wallet transfers to track every cent locally.',
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.budgets,
+                builder: (context, state) => const _SectionScaffold(
+                  title: 'Budgets',
+                  icon: Icons.pie_chart_rounded,
+                  emptyTitle: 'No monthly budgets yet',
+                  emptyMessage:
+                      'Set monthly spending limits per category and get timely threshold alerts.',
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.plan,
+                builder: (context, state) => const _SectionScaffold(
+                  title: 'Plan',
+                  icon: Icons.savings_rounded,
+                  emptyTitle: 'Goals, Debts & Recurring',
+                  emptyMessage:
+                      'Track savings targets, money lent or borrowed, and recurring bills in one place.',
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.settings,
+                builder: (context, state) => const _SectionScaffold(
+                  title: 'Settings',
+                  icon: Icons.tune_rounded,
+                  emptyTitle: 'Preferences & Offline Backup',
+                  emptyMessage:
+                      'Configure primary currency, theme mode, CSV exports, and local JSON backups.',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+    errorBuilder: (context, state) => Scaffold(
+      body: EmptyState(
+        icon: Icons.explore_off_rounded,
+        title: 'Page not found',
+        message: 'The requested route could not be opened.',
+        action: FilledButton(
+          onPressed: () => context.go(AppRoutes.dashboard),
+          child: const Text('Back to Overview'),
+        ),
+      ),
+    ),
+  );
+}
+
+class _SectionScaffold extends StatelessWidget {
+  const _SectionScaffold({
+    required this.title,
+    required this.icon,
+    required this.emptyTitle,
+    required this.emptyMessage,
+  });
+
+  final String title;
+  final IconData icon;
+  final String emptyTitle;
+  final String emptyMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: EmptyState(
+        icon: icon,
+        title: emptyTitle,
+        message: emptyMessage,
+      ),
+    );
+  }
+}
