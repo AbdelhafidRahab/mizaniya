@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'package:mizaniya/core/widgets/empty_state.dart';
+import 'package:mizaniya/features/debts/ui/debts_tab.dart';
+import 'package:mizaniya/features/goals/ui/goals_tab.dart';
 import 'package:mizaniya/features/recurring/logic/cubit/recurring_cubit.dart';
 import 'package:mizaniya/features/recurring/ui/recurring_tab.dart';
 
@@ -33,6 +34,24 @@ class _PlanScreenState extends State<PlanScreen>
     super.dispose();
   }
 
+  void _onFabPressed() {
+    switch (_tabController.index) {
+      case 0:
+        final state = context.read<RecurringCubit>().state;
+        RecurringTab.openRecurringForm(context, state);
+      case 1:
+        GoalsTab.openGoalForm(context);
+      case 2:
+        DebtsTab.openDebtForm(context);
+    }
+  }
+
+  String get _fabLabel => switch (_tabController.index) {
+    0 => 'Add Rule',
+    1 => 'Add Goal',
+    _ => 'Add Debt',
+  };
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -47,32 +66,17 @@ class _PlanScreenState extends State<PlanScreen>
           ],
         ),
       ),
-      floatingActionButton: _tabController.index == 0
-          ? FloatingActionButton.extended(
-              onPressed: () {
-                final state = context.read<RecurringCubit>().state;
-                RecurringTab.openRecurringForm(context, state);
-              },
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add Rule'),
-            )
-          : null,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _onFabPressed,
+        icon: const Icon(Icons.add_rounded),
+        label: Text(_fabLabel),
+      ),
       body: TabBarView(
         controller: _tabController,
         children: const [
           RecurringTab(),
-          EmptyState(
-            icon: Icons.savings_rounded,
-            title: 'Savings Goals',
-            message:
-                'Track target savings goals, deadlines, and progress contributions locally.',
-          ),
-          EmptyState(
-            icon: Icons.handshake_rounded,
-            title: 'Debts & Loans',
-            message:
-                'Track money lent or borrowed with partial repayment history and settled status.',
-          ),
+          GoalsTab(),
+          DebtsTab(),
         ],
       ),
     );

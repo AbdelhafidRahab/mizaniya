@@ -10,7 +10,9 @@ import 'package:mizaniya/features/budgets/data/repos/budget_repository.dart';
 import 'package:mizaniya/features/budgets/logic/cubit/budgets_cubit.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
+import 'package:mizaniya/features/debts/logic/cubit/debts_cubit.dart';
 import 'package:mizaniya/features/goals/data/repos/goal_repository.dart';
+import 'package:mizaniya/features/goals/logic/cubit/goals_cubit.dart';
 import 'package:mizaniya/features/recurring/data/repos/recurring_repository.dart';
 import 'package:mizaniya/features/recurring/data/services/recurring_engine.dart';
 import 'package:mizaniya/features/recurring/logic/cubit/recurring_cubit.dart';
@@ -107,6 +109,12 @@ Future<void> setupDependencyInjection({
       getIt<WalletRepository>(),
       getIt<CategoryRepository>(),
     ),
+  );
+  getIt.registerFactory<GoalsCubit>(
+    () => GoalsCubit(getIt<GoalRepository>()),
+  );
+  getIt.registerFactory<DebtsCubit>(
+    () => DebtsCubit(getIt<DebtRepository>()),
   );
 
   // ── Routing ─────────────────────────────────────────────────────────

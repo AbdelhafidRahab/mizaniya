@@ -9,6 +9,8 @@ import 'package:mizaniya/features/budgets/logic/cubit/budgets_cubit.dart';
 import 'package:mizaniya/features/budgets/ui/budgets_screen.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/dashboard/ui/dashboard_screen.dart';
+import 'package:mizaniya/features/debts/logic/cubit/debts_cubit.dart';
+import 'package:mizaniya/features/goals/logic/cubit/goals_cubit.dart';
 import 'package:mizaniya/features/home/ui/home_shell_screen.dart';
 import 'package:mizaniya/features/plan/ui/plan_screen.dart';
 import 'package:mizaniya/features/recurring/logic/cubit/recurring_cubit.dart';
@@ -96,8 +98,21 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
             routes: [
               GoRoute(
                 path: AppRoutes.plan,
-                builder: (context, state) => BlocProvider<RecurringCubit>(
-                  create: (_) => getIt<RecurringCubit>()..watch(),
+                builder: (context, state) => MultiBlocProvider(
+                  providers: [
+                    BlocProvider<RecurringCubit>(
+                      lazy: false,
+                      create: (_) => getIt<RecurringCubit>()..watch(),
+                    ),
+                    BlocProvider<GoalsCubit>(
+                      lazy: false,
+                      create: (_) => getIt<GoalsCubit>()..watch(),
+                    ),
+                    BlocProvider<DebtsCubit>(
+                      lazy: false,
+                      create: (_) => getIt<DebtsCubit>()..watch(),
+                    ),
+                  ],
                   child: const PlanScreen(),
                 ),
               ),
