@@ -50,6 +50,35 @@ class RecurringRepository {
         .watch();
   }
 
+  Stream<List<RecurringRule>> watchAllRules() {
+    return (_db.select(_db.recurringRules)
+          ..orderBy([
+            (r) => OrderingTerm.desc(r.isActive),
+            (r) => OrderingTerm.asc(r.nextRunDate),
+          ]))
+        .watch();
+  }
+
+  Future<List<RecurringRule>> getActiveRules() {
+    return (_db.select(_db.recurringRules)
+          ..where((r) => r.isActive.equals(true))
+          ..orderBy([(r) => OrderingTerm.asc(r.nextRunDate)]))
+        .get();
+  }
+
+  Future<void> updateSchedule(
+    int id, {
+    required String nextRunDate,
+    bool? isActive,
+  }) async {
+    await (_db.update(_db.recurringRules)..where((r) => r.id.equals(id))).write(
+      RecurringRulesCompanion(
+        nextRunDate: Value(nextRunDate),
+        isActive: isActive != null ? Value(isActive) : const Value.absent(),
+      ),
+    );
+  }
+
   Future<void> setActive(int id, {required bool isActive}) async {
     await (_db.update(_db.recurringRules)..where((r) => r.id.equals(id))).write(
       RecurringRulesCompanion(isActive: Value(isActive)),

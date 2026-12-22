@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,4 +22,5 @@ Future<void> main() async {
 
   await setupDependencyInjection();
   runApp(const MyApp());
+  unawaited(processRecurringOnStartup());
 }
