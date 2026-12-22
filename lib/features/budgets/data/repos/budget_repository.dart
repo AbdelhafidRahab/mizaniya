@@ -70,4 +70,45 @@ class BudgetRepository {
   Future<void> deleteBudget(int id) async {
     await (_db.delete(_db.budgets)..where((b) => b.id.equals(id))).go();
   }
+
+  /// Copies all budgets from [fromYearMonth] into [toYearMonth], skipping any
+  /// `(categoryId, currencyCode)` that already exists in [toYearMonth].
+  ///
+  /// Returns the number of budgets created.
+  Future<int> copyBudgetsFromMonth({
+    required String fromYearMonth,
+    required String toYearMonth,
+  }) async {
+    return _db.transaction(() async {
+      final source = await (_db.select(
+        _db.budgets,
+      )..where((b) => b.yearMonth.equals(fromYearMonth))).get();
+      if (source.isEmpty) return 0;
+
+      final existingTarget = await (_db.select(
+        _db.budgets,
+      )..where((b) => b.yearMonth.equals(toYearMonth))).get();
+      final existingKeys = {
+        for (final b in existingTarget) (b.categoryId, b.currencyCode),
+      };
+
+      var copied = 0;
+      for (final b in source) {
+        if (existingKeys.contains((b.categoryId, b.currencyCode))) continue;
+        await _db
+            .into(_db.budgets)
+            .insert(
+              BudgetsCompanion.insert(
+                categoryId: b.categoryId,
+                currencyCode: b.currencyCode,
+                yearMonth: toYearMonth,
+                limitMinor: b.limitMinor,
+                alertThresholdPct: Value(b.alertThresholdPct),
+              ),
+            );
+        copied++;
+      }
+      return copied;
+    });
+  }
 }

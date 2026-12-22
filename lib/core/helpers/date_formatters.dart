@@ -49,4 +49,13 @@ abstract final class DateFormatters {
     if (parsed == null) return yearMonth;
     return DateFormat('MMMM y').format(parsed);
   }
+
+  /// Shifts a `YYYY-MM` string by [deltaMonths] (e.g. `-1` for previous month,
+  /// `+1` for next month).
+  static String shiftYearMonth(String yearMonth, int deltaMonths) {
+    final parsed = tryParseIsoDate('$yearMonth-01');
+    if (parsed == null) return yearMonth;
+    final shifted = DateTime(parsed.year, parsed.month + deltaMonths, 1);
+    return toYearMonth(shifted);
+  }
 }

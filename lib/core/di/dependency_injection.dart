@@ -7,6 +7,7 @@ import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.da
 import 'package:mizaniya/core/routing/app_router.dart';
 import 'package:mizaniya/core/routing/routes.dart';
 import 'package:mizaniya/features/budgets/data/repos/budget_repository.dart';
+import 'package:mizaniya/features/budgets/logic/cubit/budgets_cubit.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
 import 'package:mizaniya/features/goals/data/repos/goal_repository.dart';
@@ -68,6 +69,14 @@ Future<void> setupDependencyInjection({
   getIt.registerFactory<DashboardCubit>(
     () => DashboardCubit(
       getIt<WalletRepository>(),
+      getIt<TransactionRepository>(),
+      getIt<CategoryRepository>(),
+      getIt<BudgetRepository>(),
+    ),
+  );
+  getIt.registerFactory<BudgetsCubit>(
+    () => BudgetsCubit(
+      getIt<BudgetRepository>(),
       getIt<TransactionRepository>(),
       getIt<CategoryRepository>(),
     ),

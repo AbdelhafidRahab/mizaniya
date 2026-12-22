@@ -13,6 +13,7 @@ import 'package:mizaniya/core/money/money_amount.dart';
 import 'package:mizaniya/core/routing/routes.dart';
 import 'package:mizaniya/core/theming/colors.dart';
 import 'package:mizaniya/core/theming/styles.dart';
+import 'package:mizaniya/features/budgets/domain/budget_evaluator.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_state.dart';
 import 'package:mizaniya/features/transactions/logic/cubit/transactions_state.dart';
@@ -119,6 +120,10 @@ class DashboardScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: AppSpacing.lg),
+                      if (state.budgetAlerts.isNotEmpty) ...[
+                        _BudgetAlertsBanner(alerts: state.budgetAlerts),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
                       _WalletsSection(wallets: state.wallets),
                       const SizedBox(height: AppSpacing.lg),
                       _RecentActivitySection(
@@ -297,6 +302,82 @@ class _CashflowTile extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BudgetAlertsBanner extends StatelessWidget {
+  const _BudgetAlertsBanner({required this.alerts});
+
+  final List<BudgetProgress> alerts;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final hasExceeded = alerts.any((a) => a.health == BudgetHealth.exceeded);
+    final accent = hasExceeded
+        ? (isDark ? AppColors.expenseDark : AppColors.expense)
+        : AppColors.amber;
+
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        side: BorderSide(color: accent.withValues(alpha: 0.5)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        onTap: () => context.go(AppRoutes.budgets),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
+                child: Icon(
+                  hasExceeded
+                      ? Icons.warning_amber_rounded
+                      : Icons.notifications_active_outlined,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${alerts.length} Budget Alert${alerts.length == 1 ? '' : 's'}',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      alerts
+                          .take(2)
+                          .map((a) => '${a.categoryName} (${a.utilizationPct}%)')
+                          .join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded),
+            ],
+          ),
         ),
       ),
     );
