@@ -160,6 +160,17 @@ class TransactionRepository {
         .get();
   }
 
+  Stream<List<Transaction>> watchTransactionsForMonth(String yearMonth) {
+    final prefix = '$yearMonth-';
+    return (_db.select(_db.transactions)
+          ..where((t) => t.occurredOn.like('$prefix%'))
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.occurredOn),
+            (t) => OrderingTerm.desc(t.id),
+          ]))
+        .watch();
+  }
+
   Future<({int effectiveWalletId, int? cardWalletId})> _resolveEffectiveWallet(
     int walletId,
   ) async {

@@ -256,4 +256,34 @@ class WalletRepository {
         entry.key: MoneyAmount(entry.value),
     };
   }
+
+  /// Reactively emits all active wallets with their live multi-currency
+  /// balances whenever `wallets`, `wallet_balances`, or `transactions` change.
+  Stream<List<WalletWithBalances>> watchActiveWalletsWithBalances() async* {
+    yield await getActiveWalletsWithBalances();
+    await for (final _ in _db.tableUpdates(
+      TableUpdateQuery.onAllTables([
+        _db.wallets,
+        _db.walletBalances,
+        _db.transactions,
+      ]),
+    )) {
+      yield await getActiveWalletsWithBalances();
+    }
+  }
+
+  /// Reactively emits total net balances grouped by currency across all active
+  /// root wallets whenever relevant tables change.
+  Stream<Map<String, MoneyAmount>> watchTotalBalancesByCurrency() async* {
+    yield await getTotalBalancesByCurrency();
+    await for (final _ in _db.tableUpdates(
+      TableUpdateQuery.onAllTables([
+        _db.wallets,
+        _db.walletBalances,
+        _db.transactions,
+      ]),
+    )) {
+      yield await getTotalBalancesByCurrency();
+    }
+  }
 }

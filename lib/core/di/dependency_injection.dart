@@ -7,12 +7,15 @@ import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.da
 import 'package:mizaniya/core/routing/app_router.dart';
 import 'package:mizaniya/core/routing/routes.dart';
 import 'package:mizaniya/features/budgets/data/repos/budget_repository.dart';
+import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
 import 'package:mizaniya/features/goals/data/repos/goal_repository.dart';
 import 'package:mizaniya/features/recurring/data/repos/recurring_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
+import 'package:mizaniya/features/transactions/logic/cubit/transactions_cubit.dart';
 import 'package:mizaniya/features/wallets/data/repos/wallet_repository.dart';
+import 'package:mizaniya/features/wallets/logic/cubit/wallets_cubit.dart';
 
 /// Service locator — registers shared dependencies once at startup.
 final GetIt getIt = GetIt.instance;
@@ -61,6 +64,23 @@ Future<void> setupDependencyInjection({
   // ── Cubits ──────────────────────────────────────────────────────────
   getIt.registerFactory<AppPreferencesCubit>(
     () => AppPreferencesCubit(getIt<SettingsRepository>()),
+  );
+  getIt.registerFactory<DashboardCubit>(
+    () => DashboardCubit(
+      getIt<WalletRepository>(),
+      getIt<TransactionRepository>(),
+      getIt<CategoryRepository>(),
+    ),
+  );
+  getIt.registerFactory<WalletsCubit>(
+    () => WalletsCubit(getIt<WalletRepository>()),
+  );
+  getIt.registerFactory<TransactionsCubit>(
+    () => TransactionsCubit(
+      getIt<TransactionRepository>(),
+      getIt<WalletRepository>(),
+      getIt<CategoryRepository>(),
+    ),
   );
 
   // ── Routing ─────────────────────────────────────────────────────────
