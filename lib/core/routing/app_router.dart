@@ -10,6 +10,8 @@ import 'package:mizaniya/features/budgets/ui/budgets_screen.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/dashboard/ui/dashboard_screen.dart';
 import 'package:mizaniya/features/home/ui/home_shell_screen.dart';
+import 'package:mizaniya/features/plan/ui/plan_screen.dart';
+import 'package:mizaniya/features/recurring/logic/cubit/recurring_cubit.dart';
 import 'package:mizaniya/features/splash/ui/splash_screen.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
@@ -94,12 +96,9 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
             routes: [
               GoRoute(
                 path: AppRoutes.plan,
-                builder: (context, state) => const _SectionScaffold(
-                  title: 'Plan',
-                  icon: Icons.savings_rounded,
-                  emptyTitle: 'Goals, Debts & Recurring',
-                  emptyMessage:
-                      'Track savings targets, money lent or borrowed, and recurring bills in one place.',
+                builder: (context, state) => BlocProvider<RecurringCubit>(
+                  create: (_) => getIt<RecurringCubit>()..watch(),
+                  child: const PlanScreen(),
                 ),
               ),
             ],

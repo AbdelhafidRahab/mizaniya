@@ -12,6 +12,8 @@ import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
 import 'package:mizaniya/features/goals/data/repos/goal_repository.dart';
 import 'package:mizaniya/features/recurring/data/repos/recurring_repository.dart';
+import 'package:mizaniya/features/recurring/data/services/recurring_engine.dart';
+import 'package:mizaniya/features/recurring/logic/cubit/recurring_cubit.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
 import 'package:mizaniya/features/transactions/logic/cubit/transactions_cubit.dart';
@@ -61,6 +63,13 @@ Future<void> setupDependencyInjection({
   getIt.registerLazySingleton<DebtRepository>(
     () => DebtRepository(getIt<AppDatabase>()),
   );
+  getIt.registerLazySingleton<RecurringEngine>(
+    () => RecurringEngine(
+      getIt<AppDatabase>(),
+      getIt<RecurringRepository>(),
+      getIt<TransactionRepository>(),
+    ),
+  );
 
   // ── Cubits ──────────────────────────────────────────────────────────
   getIt.registerFactory<AppPreferencesCubit>(
@@ -91,7 +100,25 @@ Future<void> setupDependencyInjection({
       getIt<CategoryRepository>(),
     ),
   );
+  getIt.registerFactory<RecurringCubit>(
+    () => RecurringCubit(
+      getIt<RecurringRepository>(),
+      getIt<RecurringEngine>(),
+      getIt<WalletRepository>(),
+      getIt<CategoryRepository>(),
+    ),
+  );
 
   // ── Routing ─────────────────────────────────────────────────────────
   appRouter = createAppRouter(initialLocation: initialLocation);
+}
+
+/// Processes any due auto-post recurring rules in the background on app launch
+/// without blocking cold start.
+Future<void> processRecurringOnStartup() async {
+  try {
+    await getIt<RecurringEngine>().processDueAutoPostRules();
+  } catch (_) {
+    // Never disrupt startup if recurring catch-up fails.
+  }
 }
