@@ -95,4 +95,8 @@ class DebtRepository {
           ..orderBy([(p) => OrderingTerm.desc(p.paidOn)]))
         .watch();
   }
+
+  Future<void> deleteDebt(int id) async {
+    await (_db.delete(_db.debts)..where((d) => d.id.equals(id))).go();
+  }
 }
