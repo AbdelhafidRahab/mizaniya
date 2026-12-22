@@ -13,8 +13,8 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider<AppPreferencesCubit>.value(
-      value: getIt<AppPreferencesCubit>(),
+    return BlocProvider<AppPreferencesCubit>(
+      create: (_) => getIt<AppPreferencesCubit>()..watchPreferences(),
       child: BlocBuilder<AppPreferencesCubit, AppPreferences>(
         builder: (context, prefs) {
           return MaterialApp.router(

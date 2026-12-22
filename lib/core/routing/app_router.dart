@@ -1,14 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mizaniya/core/di/dependency_injection.dart';
 import 'package:mizaniya/core/routing/routes.dart';
 import 'package:mizaniya/core/widgets/empty_state.dart';
+import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/dashboard/ui/dashboard_screen.dart';
 import 'package:mizaniya/features/home/ui/home_shell_screen.dart';
 import 'package:mizaniya/features/splash/ui/splash_screen.dart';
+import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
+import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
+import 'package:mizaniya/features/transactions/logic/cubit/transactions_cubit.dart';
+import 'package:mizaniya/features/transactions/ui/transaction_form_screen.dart';
+import 'package:mizaniya/features/transactions/ui/transactions_screen.dart';
+import 'package:mizaniya/features/wallets/data/repos/wallet_repository.dart';
+import 'package:mizaniya/features/wallets/logic/cubit/wallets_cubit.dart';
+import 'package:mizaniya/features/wallets/ui/wallet_form_screen.dart';
+import 'package:mizaniya/features/wallets/ui/wallets_screen.dart';
 
-/// Creates the application [GoRouter] with a branded splash route and an
-/// adaptive 5-tab shell.
+/// Creates the application [GoRouter] with a branded splash route, an adaptive
+/// 5-tab shell, and top-level modal/detail routes.
 GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
   return GoRouter(
     initialLocation: initialLocation,
@@ -16,6 +28,27 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
       GoRoute(
         path: AppRoutes.splash,
         builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.wallets,
+        builder: (context, state) => BlocProvider<WalletsCubit>(
+          create: (_) => getIt<WalletsCubit>()..watch(),
+          child: const WalletsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.newWallet,
+        builder: (context, state) => WalletFormScreen(
+          walletRepository: getIt<WalletRepository>(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.newTransaction,
+        builder: (context, state) => TransactionFormScreen(
+          walletRepository: getIt<WalletRepository>(),
+          categoryRepository: getIt<CategoryRepository>(),
+          transactionRepository: getIt<TransactionRepository>(),
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
@@ -26,7 +59,10 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
             routes: [
               GoRoute(
                 path: AppRoutes.dashboard,
-                builder: (context, state) => const DashboardScreen(),
+                builder: (context, state) => BlocProvider<DashboardCubit>(
+                  create: (_) => getIt<DashboardCubit>()..watch(),
+                  child: const DashboardScreen(),
+                ),
               ),
             ],
           ),
@@ -34,12 +70,9 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
             routes: [
               GoRoute(
                 path: AppRoutes.transactions,
-                builder: (context, state) => const _SectionScaffold(
-                  title: 'Transactions',
-                  icon: Icons.receipt_long_rounded,
-                  emptyTitle: 'No transactions yet',
-                  emptyMessage:
-                      'Log income, expenses, and wallet transfers to track every cent locally.',
+                builder: (context, state) => BlocProvider<TransactionsCubit>(
+                  create: (_) => getIt<TransactionsCubit>()..watch(),
+                  child: const TransactionsScreen(),
                 ),
               ),
             ],
@@ -81,7 +114,7 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
                   icon: Icons.tune_rounded,
                   emptyTitle: 'Preferences & Offline Backup',
                   emptyMessage:
-                      'Configure primary currency, theme mode, CSV exports, and local JSON backups.',
+                      'Configure default currency, theme mode, CSV exports, and local JSON backups.',
                 ),
               ),
             ],

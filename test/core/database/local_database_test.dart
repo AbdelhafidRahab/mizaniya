@@ -1,0 +1,272 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mizaniya/core/database/app_database.dart';
+import 'package:mizaniya/core/database/domain_enums.dart';
+import 'package:mizaniya/core/global_fuctionality/data/models/app_preferences.dart';
+import 'package:mizaniya/core/global_fuctionality/data/repos/settings_repository.dart';
+import 'package:mizaniya/core/money/money_amount.dart';
+import 'package:mizaniya/features/budgets/data/repos/budget_repository.dart';
+import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
+import 'package:mizaniya/features/goals/data/repos/goal_repository.dart';
+import 'package:mizaniya/features/recurring/data/repos/recurring_repository.dart';
+import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
+import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
+import 'package:mizaniya/features/wallets/data/repos/wallet_repository.dart';
+
+void main() {
+  late AppDatabase db;
+  late WalletRepository wallets;
+  late CategoryRepository categories;
+  late TransactionRepository transactions;
+  late BudgetRepository budgets;
+  late RecurringRepository recurring;
+  late GoalRepository goals;
+  late DebtRepository debts;
+  late SettingsRepository settings;
+
+  setUp(() {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    wallets = WalletRepository(db);
+    categories = CategoryRepository(db);
+    transactions = TransactionRepository(db);
+    budgets = BudgetRepository(db);
+    recurring = RecurringRepository(db);
+    goals = GoalRepository(db);
+    debts = DebtRepository(db);
+    settings = SettingsRepository(db);
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  test('seeds built-in income and expense categories on fresh install', () async {
+    final all = await categories.getCategories();
+    final expenses = await categories.getCategories(kind: CategoryKind.expense);
+    final incomes = await categories.getCategories(kind: CategoryKind.income);
+
+    expect(all.length, 15);
+    expect(expenses.length, 10);
+    expect(incomes.length, 5);
+    expect(all.every((c) => c.isSystem), isTrue);
+  });
+
+  test(
+    'bank-linked card (CCP + Edahabia) shares balance and never double-counts',
+    () async {
+      final ccpId = await wallets.createWallet(
+        name: 'CCP Account',
+        type: WalletType.bank,
+        defaultCurrencyCode: 'DZD',
+        initialBalances: {'DZD': 5000000}, // 50,000.00 DZD
+      );
+
+      final edahabiaId = await wallets.createLinkedCard(
+        name: 'Edahabia Card',
+        parentWalletId: ccpId,
+      );
+
+      // Card mirrors parent bank balance immediately.
+      final initialCardBal = await wallets.getWalletBalances(edahabiaId);
+      expect(initialCardBal['DZD'], const MoneyAmount(5000000));
+
+      // Spending via the Edahabia card debits the parent CCP account.
+      final groceries = (await categories.getCategories(
+        kind: CategoryKind.expense,
+      )).first;
+
+      await transactions.recordIncomeOrExpense(
+        type: TransactionType.expense,
+        walletId: edahabiaId,
+        currencyCode: 'DZD',
+        amountMinor: 450000, // 4,500.00 DZD
+        occurredOn: '2026-12-20',
+        categoryId: groceries.id,
+        note: 'Supermarket',
+      );
+
+      final ccpBal = await wallets.getWalletBalances(ccpId);
+      final cardBal = await wallets.getWalletBalances(edahabiaId);
+      expect(ccpBal['DZD'], const MoneyAmount(4550000));
+      expect(cardBal['DZD'], const MoneyAmount(4550000));
+
+      // Net total sums only root wallets -> zero double-counting.
+      final totals = await wallets.getTotalBalancesByCurrency();
+      expect(totals['DZD'], const MoneyAmount(4550000));
+
+      // Ledger entry links to CCP as walletId and preserves Edahabia as cardWalletId.
+      final txList = await transactions.getTransactionsForMonth('2026-12');
+      expect(txList.single.walletId, ccpId);
+      expect(txList.single.cardWalletId, edahabiaId);
+
+      // Linking a card to another linked card is rejected.
+      expect(
+        () => wallets.createLinkedCard(
+          name: 'Nested Card',
+          parentWalletId: edahabiaId,
+        ),
+        throwsArgumentError,
+      );
+
+      // Transferring between a linked card and its own parent bank is rejected.
+      expect(
+        () => transactions.recordTransfer(
+          fromWalletId: edahabiaId,
+          toWalletId: ccpId,
+          currencyCode: 'DZD',
+          amountMinor: 10000,
+          occurredOn: '2026-12-20',
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
+
+  test(
+    'supports multi-currency bank accounts and cross-currency transfers',
+    () async {
+      final foreignBankId = await wallets.createWallet(
+        name: 'Foreign Bank',
+        type: WalletType.bank,
+        defaultCurrencyCode: 'EUR',
+        initialBalances: {
+          'EUR': 50000, // 500.00 EUR
+          'USD': 20000, // 200.00 USD
+        },
+      );
+      final cashId = await wallets.createWallet(
+        name: 'Cash',
+        type: WalletType.cash,
+        defaultCurrencyCode: 'DZD',
+        initialBalances: {'DZD': 1000000}, // 10,000.00 DZD
+      );
+
+      // Cross-currency transfer: 100.00 EUR -> 24,500.00 DZD cash.
+      await transactions.recordTransfer(
+        fromWalletId: foreignBankId,
+        toWalletId: cashId,
+        currencyCode: 'EUR',
+        amountMinor: 10000,
+        toCurrencyCode: 'DZD',
+        convertedAmountMinor: 2450000,
+        occurredOn: '2026-12-20',
+      );
+
+      final bankBal = await wallets.getWalletBalances(foreignBankId);
+      final cashBal = await wallets.getWalletBalances(cashId);
+
+      expect(bankBal['EUR'], const MoneyAmount(40000));
+      expect(bankBal['USD'], const MoneyAmount(20000));
+      expect(cashBal['DZD'], const MoneyAmount(3450000));
+
+      final totals = await wallets.getTotalBalancesByCurrency();
+      expect(totals['EUR'], const MoneyAmount(40000));
+      expect(totals['USD'], const MoneyAmount(20000));
+      expect(totals['DZD'], const MoneyAmount(3450000));
+    },
+  );
+
+  test('enforces recurring idempotency via partial unique index', () async {
+    final walletId = await wallets.createWallet(
+      name: 'CCP',
+      type: WalletType.bank,
+      defaultCurrencyCode: 'DZD',
+    );
+    final ruleId = await recurring.createRule(
+      title: 'Monthly Rent',
+      type: TransactionType.expense,
+      currencyCode: 'DZD',
+      amountMinor: 3000000,
+      walletId: walletId,
+      cadence: RecurringCadence.monthly,
+      nextRunDate: '2026-12-01',
+    );
+
+    await transactions.recordIncomeOrExpense(
+      type: TransactionType.expense,
+      walletId: walletId,
+      currencyCode: 'DZD',
+      amountMinor: 3000000,
+      occurredOn: '2026-12-01',
+      recurringRuleId: ruleId,
+    );
+
+    // Duplicate posting for the exact same rule + date must fail in SQLite.
+    await expectLater(
+      transactions.recordIncomeOrExpense(
+        type: TransactionType.expense,
+        walletId: walletId,
+        currencyCode: 'DZD',
+        amountMinor: 3000000,
+        occurredOn: '2026-12-01',
+        recurringRuleId: ruleId,
+      ),
+      throwsA(isA<SqliteException>()),
+    );
+  });
+
+  test('persists budgets, savings goals, debts, and settings atomically', () async {
+    final groceries = (await categories.getCategories(
+      kind: CategoryKind.expense,
+    )).first;
+
+    // Budget upsert
+    final b1 = await budgets.upsertBudget(
+      categoryId: groceries.id,
+      currencyCode: 'DZD',
+      yearMonth: '2026-12',
+      limitMinor: 2000000,
+    );
+    final b2 = await budgets.upsertBudget(
+      categoryId: groceries.id,
+      currencyCode: 'DZD',
+      yearMonth: '2026-12',
+      limitMinor: 2500000,
+    );
+    expect(b2, b1);
+
+    // Savings goal contribution + auto-completion
+    final goalId = await goals.createGoal(
+      name: 'Emergency Fund',
+      currencyCode: 'DZD',
+      targetMinor: 1000000,
+      savedMinor: 400000,
+    );
+    await goals.contribute(goalId: goalId, amountMinor: 600000);
+    final activeGoals = await goals.watchActiveGoals().first;
+    expect(activeGoals.single.savedMinor, 1000000);
+    expect(activeGoals.single.isCompleted, isTrue);
+
+    // Debt partial & settling repayments
+    final debtId = await debts.createDebt(
+      personName: 'Karim',
+      direction: DebtDirection.lent,
+      currencyCode: 'DZD',
+      principalMinor: 500000,
+    );
+    await debts.recordPayment(
+      debtId: debtId,
+      amountMinor: 200000,
+      paidOn: '2026-12-10',
+    );
+    var openDebts = await debts.watchDebts(isSettled: false).first;
+    expect(openDebts.single.paidMinor, 200000);
+
+    await debts.recordPayment(
+      debtId: debtId,
+      amountMinor: 300000,
+      paidOn: '2026-12-20',
+    );
+    openDebts = await debts.watchDebts(isSettled: false).first;
+    final settledDebts = await debts.watchDebts(isSettled: true).first;
+    expect(openDebts, isEmpty);
+    expect(settledDebts.single.isSettled, isTrue);
+
+    // Settings persistence
+    await settings.setString(PreferenceKeys.defaultCurrency, 'EUR');
+    await settings.setString(PreferenceKeys.themeMode, 'dark');
+    final prefs = AppPreferences.fromMap(await settings.getAll());
+    expect(prefs.currency.code, 'EUR');
+  });
+}

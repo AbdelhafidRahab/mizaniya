@@ -1,28 +1,88 @@
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mizaniya/core/database/app_database.dart';
+import 'package:mizaniya/core/global_fuctionality/data/repos/settings_repository.dart';
 import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.dart';
 import 'package:mizaniya/core/routing/app_router.dart';
 import 'package:mizaniya/core/routing/routes.dart';
+import 'package:mizaniya/features/budgets/data/repos/budget_repository.dart';
+import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
+import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
+import 'package:mizaniya/features/goals/data/repos/goal_repository.dart';
+import 'package:mizaniya/features/recurring/data/repos/recurring_repository.dart';
+import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
+import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
+import 'package:mizaniya/features/transactions/logic/cubit/transactions_cubit.dart';
+import 'package:mizaniya/features/wallets/data/repos/wallet_repository.dart';
+import 'package:mizaniya/features/wallets/logic/cubit/wallets_cubit.dart';
 
 /// Service locator — registers shared dependencies once at startup.
 final GetIt getIt = GetIt.instance;
 
 late GoRouter appRouter;
 
-/// Registers core services, repositories, and cubits at startup.
+/// Registers the local Drift database, repositories, cubits, and router.
 ///
-/// Tests may pass a custom [initialLocation] to launch directly into a target
-/// route without waiting for the splash transition.
+/// Tests may pass an in-memory [database] and a custom [initialLocation].
 Future<void> setupDependencyInjection({
+  AppDatabase? database,
   String initialLocation = AppRoutes.splash,
 }) async {
-  if (!getIt.isRegistered<AppPreferencesCubit>()) {
-    getIt.registerLazySingleton<AppPreferencesCubit>(
-      AppPreferencesCubit.new,
-      dispose: (cubit) => cubit.close(),
-    );
-  }
+  // ── Database ────────────────────────────────────────────────────────
+  getIt.registerLazySingleton<AppDatabase>(
+    () => database ?? AppDatabase(),
+    dispose: (db) => db.close(),
+  );
 
+  // ── Repositories ────────────────────────────────────────────────────
+  getIt.registerLazySingleton<SettingsRepository>(
+    () => SettingsRepository(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<WalletRepository>(
+    () => WalletRepository(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<CategoryRepository>(
+    () => CategoryRepository(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<TransactionRepository>(
+    () => TransactionRepository(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<BudgetRepository>(
+    () => BudgetRepository(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<RecurringRepository>(
+    () => RecurringRepository(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<GoalRepository>(
+    () => GoalRepository(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<DebtRepository>(
+    () => DebtRepository(getIt<AppDatabase>()),
+  );
+
+  // ── Cubits ──────────────────────────────────────────────────────────
+  getIt.registerFactory<AppPreferencesCubit>(
+    () => AppPreferencesCubit(getIt<SettingsRepository>()),
+  );
+  getIt.registerFactory<DashboardCubit>(
+    () => DashboardCubit(
+      getIt<WalletRepository>(),
+      getIt<TransactionRepository>(),
+      getIt<CategoryRepository>(),
+    ),
+  );
+  getIt.registerFactory<WalletsCubit>(
+    () => WalletsCubit(getIt<WalletRepository>()),
+  );
+  getIt.registerFactory<TransactionsCubit>(
+    () => TransactionsCubit(
+      getIt<TransactionRepository>(),
+      getIt<WalletRepository>(),
+      getIt<CategoryRepository>(),
+    ),
+  );
+
+  // ── Routing ─────────────────────────────────────────────────────────
   appRouter = createAppRouter(initialLocation: initialLocation);
 }
