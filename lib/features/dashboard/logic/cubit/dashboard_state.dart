@@ -1,4 +1,5 @@
 import 'package:mizaniya/core/money/money_amount.dart';
+import 'package:mizaniya/features/budgets/domain/budget_evaluator.dart';
 import 'package:mizaniya/features/transactions/logic/cubit/transactions_state.dart';
 import 'package:mizaniya/features/wallets/data/models/wallet_balance_summary.dart';
 
@@ -12,6 +13,7 @@ final class DashboardState {
     this.monthlyExpenseByCurrency = const {},
     this.wallets = const [],
     this.recentTransactions = const [],
+    this.budgetAlerts = const [],
   });
 
   final bool isLoading;
@@ -21,6 +23,7 @@ final class DashboardState {
   final Map<String, MoneyAmount> monthlyExpenseByCurrency;
   final List<WalletWithBalances> wallets;
   final List<TransactionListItem> recentTransactions;
+  final List<BudgetProgress> budgetAlerts;
 
   DashboardState copyWith({
     bool? isLoading,
@@ -30,6 +33,7 @@ final class DashboardState {
     Map<String, MoneyAmount>? monthlyExpenseByCurrency,
     List<WalletWithBalances>? wallets,
     List<TransactionListItem>? recentTransactions,
+    List<BudgetProgress>? budgetAlerts,
   }) {
     return DashboardState(
       isLoading: isLoading ?? this.isLoading,
@@ -41,6 +45,7 @@ final class DashboardState {
           monthlyExpenseByCurrency ?? this.monthlyExpenseByCurrency,
       wallets: wallets ?? this.wallets,
       recentTransactions: recentTransactions ?? this.recentTransactions,
+      budgetAlerts: budgetAlerts ?? this.budgetAlerts,
     );
   }
 }

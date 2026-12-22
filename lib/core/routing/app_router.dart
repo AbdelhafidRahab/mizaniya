@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mizaniya/core/di/dependency_injection.dart';
 import 'package:mizaniya/core/routing/routes.dart';
 import 'package:mizaniya/core/widgets/empty_state.dart';
+import 'package:mizaniya/features/budgets/logic/cubit/budgets_cubit.dart';
+import 'package:mizaniya/features/budgets/ui/budgets_screen.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/dashboard/ui/dashboard_screen.dart';
 import 'package:mizaniya/features/home/ui/home_shell_screen.dart';
@@ -81,12 +83,9 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
             routes: [
               GoRoute(
                 path: AppRoutes.budgets,
-                builder: (context, state) => const _SectionScaffold(
-                  title: 'Budgets',
-                  icon: Icons.pie_chart_rounded,
-                  emptyTitle: 'No monthly budgets yet',
-                  emptyMessage:
-                      'Set monthly spending limits per category and get timely threshold alerts.',
+                builder: (context, state) => BlocProvider<BudgetsCubit>(
+                  create: (_) => getIt<BudgetsCubit>()..watch(),
+                  child: const BudgetsScreen(),
                 ),
               ),
             ],

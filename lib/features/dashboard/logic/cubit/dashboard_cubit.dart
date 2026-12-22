@@ -6,6 +6,8 @@ import 'package:mizaniya/core/database/app_database.dart';
 import 'package:mizaniya/core/database/domain_enums.dart';
 import 'package:mizaniya/core/helpers/date_formatters.dart';
 import 'package:mizaniya/core/money/money_amount.dart';
+import 'package:mizaniya/features/budgets/data/repos/budget_repository.dart';
+import 'package:mizaniya/features/budgets/domain/budget_evaluator.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_state.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
@@ -20,21 +22,26 @@ class DashboardCubit extends Cubit<DashboardState> {
     this._walletRepo,
     this._txRepo,
     this._categoryRepo,
+    this._budgetRepo,
   ) : super(DashboardState(yearMonth: DateFormatters.currentYearMonth()));
 
   final WalletRepository _walletRepo;
   final TransactionRepository _txRepo;
   final CategoryRepository _categoryRepo;
+  final BudgetRepository _budgetRepo;
 
   StreamSubscription<List<WalletWithBalances>>? _walletsSub;
   StreamSubscription<Map<String, MoneyAmount>>? _totalsSub;
   StreamSubscription<List<Transaction>>? _monthSub;
   StreamSubscription<List<Transaction>>? _recentSub;
   StreamSubscription<List<Category>>? _catSub;
+  StreamSubscription<List<Budget>>? _budgetSub;
 
   Map<int, Wallet> _walletMap = const {};
   Map<int, Category> _categoryMap = const {};
   List<Transaction> _rawRecent = const [];
+  List<Transaction> _monthTxs = const [];
+  List<Budget> _monthBudgets = const [];
 
   void watch() {
     unawaited(_walletsSub?.cancel());
@@ -42,6 +49,7 @@ class DashboardCubit extends Cubit<DashboardState> {
     unawaited(_monthSub?.cancel());
     unawaited(_recentSub?.cancel());
     unawaited(_catSub?.cancel());
+    unawaited(_budgetSub?.cancel());
 
     final ym = DateFormatters.currentYearMonth();
     emit(state.copyWith(yearMonth: ym));
@@ -57,6 +65,7 @@ class DashboardCubit extends Cubit<DashboardState> {
     });
 
     _monthSub = _txRepo.watchTransactionsForMonth(ym).listen((monthTxs) {
+      _monthTxs = monthTxs;
       final income = <String, int>{};
       final expense = <String, int>{};
       for (final tx in monthTxs) {
@@ -79,6 +88,12 @@ class DashboardCubit extends Cubit<DashboardState> {
           },
         ),
       );
+      _rebuildBudgetAlerts();
+    });
+
+    _budgetSub = _budgetRepo.watchBudgetsForMonth(ym).listen((budgets) {
+      _monthBudgets = budgets;
+      _rebuildBudgetAlerts();
     });
 
     _catSub = _categoryRepo.watchCategories(includeArchived: true).listen((
@@ -86,6 +101,7 @@ class DashboardCubit extends Cubit<DashboardState> {
     ) {
       _categoryMap = {for (final c in cats) c.id: c};
       _rebuildRecent();
+      _rebuildBudgetAlerts();
     });
 
     _recentSub = _txRepo.watchRecentTransactions(limit: 5).listen((txs) {
@@ -120,6 +136,16 @@ class DashboardCubit extends Cubit<DashboardState> {
     emit(state.copyWith(recentTransactions: items));
   }
 
+  void _rebuildBudgetAlerts() {
+    final evaluated = BudgetEvaluator.evaluate(
+      budgets: _monthBudgets,
+      monthTransactions: _monthTxs,
+      categoriesById: _categoryMap,
+    );
+    final alerts = evaluated.where((b) => b.isAlert).toList(growable: false);
+    emit(state.copyWith(budgetAlerts: alerts));
+  }
+
   @override
   Future<void> close() async {
     await _walletsSub?.cancel();
@@ -127,6 +153,7 @@ class DashboardCubit extends Cubit<DashboardState> {
     await _monthSub?.cancel();
     await _recentSub?.cancel();
     await _catSub?.cancel();
+    await _budgetSub?.cancel();
     return super.close();
   }
 }
