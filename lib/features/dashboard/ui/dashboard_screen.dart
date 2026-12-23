@@ -53,6 +53,11 @@ class DashboardScreen extends StatelessWidget {
                 title: const Text('Overview'),
                 actions: [
                   IconButton(
+                    tooltip: 'Analytics',
+                    onPressed: () => context.push(AppRoutes.analytics),
+                    icon: const Icon(Icons.bar_chart_rounded),
+                  ),
+                  IconButton(
                     tooltip: 'Wallets & Cards',
                     onPressed: () => context.push(AppRoutes.wallets),
                     icon: const Icon(Icons.account_balance_wallet_outlined),

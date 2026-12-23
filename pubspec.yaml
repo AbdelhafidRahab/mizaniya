@@ -26,6 +26,9 @@ dependencies:
   # Local persistence (SQLite via Drift)
   drift: ^2.34.0
   sqlite3_flutter_libs: ^0.6.0+eol
+  # Offline export & backup
+  file_selector: ^1.0.3
+  share_plus: ^10.1.4
 
 dev_dependencies:
   flutter_test:
