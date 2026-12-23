@@ -3,8 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mizaniya/core/di/dependency_injection.dart';
+import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.dart';
 import 'package:mizaniya/core/routing/routes.dart';
 import 'package:mizaniya/core/widgets/empty_state.dart';
+import 'package:mizaniya/features/analytics/logic/cubit/analytics_cubit.dart';
+import 'package:mizaniya/features/analytics/ui/analytics_screen.dart';
 import 'package:mizaniya/features/budgets/logic/cubit/budgets_cubit.dart';
 import 'package:mizaniya/features/budgets/ui/budgets_screen.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
@@ -14,6 +17,8 @@ import 'package:mizaniya/features/goals/logic/cubit/goals_cubit.dart';
 import 'package:mizaniya/features/home/ui/home_shell_screen.dart';
 import 'package:mizaniya/features/plan/ui/plan_screen.dart';
 import 'package:mizaniya/features/recurring/logic/cubit/recurring_cubit.dart';
+import 'package:mizaniya/features/settings/data/backup_service.dart';
+import 'package:mizaniya/features/settings/ui/settings_screen.dart';
 import 'package:mizaniya/features/splash/ui/splash_screen.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
@@ -55,6 +60,21 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
           categoryRepository: getIt<CategoryRepository>(),
           transactionRepository: getIt<TransactionRepository>(),
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.analytics,
+        builder: (context, state) {
+          final defaultCurrency = context
+              .read<AppPreferencesCubit>()
+              .state
+              .currency
+              .code;
+          return BlocProvider<AnalyticsCubit>(
+            create: (_) =>
+                getIt<AnalyticsCubit>(param1: defaultCurrency)..watch(),
+            child: const AnalyticsScreen(),
+          );
+        },
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
@@ -122,12 +142,8 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
             routes: [
               GoRoute(
                 path: AppRoutes.settings,
-                builder: (context, state) => const _SectionScaffold(
-                  title: 'Settings',
-                  icon: Icons.tune_rounded,
-                  emptyTitle: 'Preferences & Offline Backup',
-                  emptyMessage:
-                      'Configure default currency, theme mode, CSV exports, and local JSON backups.',
+                builder: (context, state) => SettingsScreen(
+                  backupService: getIt<BackupService>(),
                 ),
               ),
             ],
@@ -147,30 +163,4 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
       ),
     ),
   );
-}
-
-class _SectionScaffold extends StatelessWidget {
-  const _SectionScaffold({
-    required this.title,
-    required this.icon,
-    required this.emptyTitle,
-    required this.emptyMessage,
-  });
-
-  final String title;
-  final IconData icon;
-  final String emptyTitle;
-  final String emptyMessage;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: EmptyState(
-        icon: icon,
-        title: emptyTitle,
-        message: emptyMessage,
-      ),
-    );
-  }
 }

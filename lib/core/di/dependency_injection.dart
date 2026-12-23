@@ -6,6 +6,7 @@ import 'package:mizaniya/core/global_fuctionality/data/repos/settings_repository
 import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.dart';
 import 'package:mizaniya/core/routing/app_router.dart';
 import 'package:mizaniya/core/routing/routes.dart';
+import 'package:mizaniya/features/analytics/logic/cubit/analytics_cubit.dart';
 import 'package:mizaniya/features/budgets/data/repos/budget_repository.dart';
 import 'package:mizaniya/features/budgets/logic/cubit/budgets_cubit.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
@@ -16,6 +17,7 @@ import 'package:mizaniya/features/goals/logic/cubit/goals_cubit.dart';
 import 'package:mizaniya/features/recurring/data/repos/recurring_repository.dart';
 import 'package:mizaniya/features/recurring/data/services/recurring_engine.dart';
 import 'package:mizaniya/features/recurring/logic/cubit/recurring_cubit.dart';
+import 'package:mizaniya/features/settings/data/backup_service.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
 import 'package:mizaniya/features/transactions/logic/cubit/transactions_cubit.dart';
@@ -72,6 +74,9 @@ Future<void> setupDependencyInjection({
       getIt<TransactionRepository>(),
     ),
   );
+  getIt.registerLazySingleton<BackupService>(
+    () => BackupService(getIt<AppDatabase>()),
+  );
 
   // ── Cubits ──────────────────────────────────────────────────────────
   getIt.registerFactory<AppPreferencesCubit>(
@@ -115,6 +120,13 @@ Future<void> setupDependencyInjection({
   );
   getIt.registerFactory<DebtsCubit>(
     () => DebtsCubit(getIt<DebtRepository>()),
+  );
+  getIt.registerFactoryParam<AnalyticsCubit, String, void>(
+    (defaultCurrencyCode, _) => AnalyticsCubit(
+      getIt<TransactionRepository>(),
+      getIt<CategoryRepository>(),
+      defaultCurrencyCode: defaultCurrencyCode,
+    ),
   );
 
   // ── Routing ─────────────────────────────────────────────────────────
