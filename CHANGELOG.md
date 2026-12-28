@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to **Mizaniya** will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-23
+
+### Added
+- **Multi-Platform Foundation:** Cross-platform Flutter shell (Android, iOS, Linux, macOS, Windows) with adaptive mobile `NavigationBar` / desktop `NavigationRail`, desktop keyboard shortcuts (`Ctrl/Cmd+1..5`, `Ctrl/Cmd+N`), vendored `Plus Jakarta Sans` fonts, and Emerald Vault & Obsidian Light/Dark themes.
+- **Exact Minor-Unit Money Engine:** Signed 64-bit integer `MoneyAmount` and `CurrencyConfig` presets (`DZD`, `USD`, `EUR`, `GBP`, `MAD`, `TND`, `SAR`, `AED`, `CAD`, `JPY`) with zero floating-point drift.
+- **Local Drift SQLite Database:** Normalized 10-table schema with `PRAGMA foreign_keys = ON`, 15 seeded default categories, multi-currency `wallet_balances`, bank-linked cards (`linked_wallet_id`), and idempotent recurring index.
+- **Wallets, Linked Cards & Ledger:** Cash, Bank/CCP, Card, and Savings wallets; bank-linked cards (e.g. Edahabia → CCP) sharing live parent balances with zero double-counting; searchable Income/Expense/Transfer ledger with cross-currency transfers and inline category creation.
+- **Monthly Budgets & Spending Alerts:** Per-category monthly limits with customizable alert thresholds, month switcher, copy-from-last-month, and live Dashboard alert banners.
+- **Recurring Transactions:** Pure end-of-month/leap-year schedule calculator and idempotent auto-post / confirm-on-due engine.
+- **Savings Goals & Debts/Loans:** Unified 3-tab Plan hub (`Recurring | Goals | Debts`) with atomic goal contributions and lent/borrowed partial repayments with auto-settlement.
+- **Analytics, Settings & Offline Backup:** 6-month Income vs. Expense bar chart, category expense donut chart, RFC 4180 CSV export, and versioned atomic JSON backup & restore.
+- **CI & Releases:** GitHub Actions workflows for static analysis, test suite, and multi-platform release packaging (Android APK, Linux, Windows, macOS) with SHA-256 checksums.
