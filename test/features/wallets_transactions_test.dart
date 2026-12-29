@@ -104,7 +104,7 @@ void main() {
       // Net balance dropped to 45,500.00 DA; monthly expense is 4,500.00 DA.
       expect(find.text('45,500.00 DA'), findsWidgets);
       expect(find.text('4,500.00 DA'), findsOneWidget);
-      expect(find.text('Groceries'), findsOneWidget);
+      expect(find.text('Weekly market'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(Duration.zero);

@@ -115,6 +115,9 @@ class DebtsTab extends StatelessWidget {
                   for (final debt in filtered) ...[
                     _DebtCard(
                       debt: debt,
+                      categoryName: debt.categoryId != null
+                          ? state.categoryNamesById[debt.categoryId]
+                          : null,
                       onRecordPayment: () => _showPaymentDialog(context, debt),
                       onDelete: () =>
                           context.read<DebtsCubit>().deleteDebt(debt.id),
@@ -295,11 +298,13 @@ class _DebtSummaryCard extends StatelessWidget {
 class _DebtCard extends StatelessWidget {
   const _DebtCard({
     required this.debt,
+    this.categoryName,
     required this.onRecordPayment,
     required this.onDelete,
   });
 
   final Debt debt;
+  final String? categoryName;
   final VoidCallback onRecordPayment;
   final VoidCallback onDelete;
 
@@ -388,6 +393,7 @@ class _DebtCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         [
+                          ?categoryName,
                           if (debt.dueDate != null)
                             'Due ${DateFormatters.formatFriendlyDate(debt.dueDate!)}',
                           if (debt.note.isNotEmpty) debt.note,

@@ -14,6 +14,7 @@ class DebtRepository {
     required DebtDirection direction,
     required String currencyCode,
     required int principalMinor,
+    int? categoryId,
     String? dueDate,
     String note = '',
   }) {
@@ -25,6 +26,7 @@ class DebtRepository {
             direction: direction.dbValue,
             currencyCode: currencyCode.trim().toUpperCase(),
             principalMinor: principalMinor,
+            categoryId: Value(categoryId),
             dueDate: Value(dueDate),
             note: Value(note.trim()),
           ),

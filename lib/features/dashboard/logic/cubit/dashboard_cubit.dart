@@ -146,6 +146,10 @@ class DashboardCubit extends Cubit<DashboardState> {
     emit(state.copyWith(budgetAlerts: alerts));
   }
 
+  void selectCurrency(String currencyCode) {
+    emit(state.copyWith(selectedCurrencyCode: currencyCode.toUpperCase()));
+  }
+
   @override
   Future<void> close() async {
     await _walletsSub?.cancel();

@@ -10,5 +10,8 @@ abstract final class AppRoutes {
   static const String settings = '/settings';
   static const String wallets = '/wallets';
   static const String newWallet = '/wallets/new';
+  static const String editWallet = '/wallets/:id/edit';
   static const String analytics = '/analytics';
+
+  static String editWalletPath(int id) => '/wallets/$id/edit';
 }

@@ -47,9 +47,9 @@ class _PlanScreenState extends State<PlanScreen>
   }
 
   String get _fabLabel => switch (_tabController.index) {
-    0 => 'Add Rule',
-    1 => 'Add Goal',
-    _ => 'Add Debt',
+    0 => 'Rule',
+    1 => 'Goal',
+    _ => 'Debt',
   };
 
   @override

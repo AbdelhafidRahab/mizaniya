@@ -231,23 +231,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             },
                           ),
                         ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(Icons.calendar_month_rounded),
-                          title: const Text('Billing Cycle Start Day'),
-                          subtitle: Text('Day ${prefs.firstDayOfMonth} of month'),
-                          trailing: DropdownButton<int>(
-                            value: prefs.firstDayOfMonth,
-                            underline: const SizedBox.shrink(),
-                            items: [
-                              for (var d = 1; d <= 28; d++)
-                                DropdownMenuItem(value: d, child: Text('$d')),
-                            ],
-                            onChanged: (d) {
-                              if (d != null) cubit.setFirstDayOfMonth(d);
-                            },
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -309,18 +292,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               color: colorScheme.onSurfaceVariant,
                               fontWeight: FontWeight.w700,
                             ),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(Icons.description_outlined),
-                          title: const Text('Open Source Licenses'),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: () => showLicensePage(
-                            context: context,
-                            applicationName: AppConstants.appName,
-                            applicationVersion: '0.1.0',
-                            applicationLegalese: 'MIT License — 100% Free & Offline',
                           ),
                         ),
                       ],

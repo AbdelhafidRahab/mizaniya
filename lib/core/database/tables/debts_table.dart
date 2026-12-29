@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import 'package:mizaniya/core/database/tables/categories_table.dart';
 import 'package:mizaniya/core/database/tables/wallets_table.dart';
 
 /// Debts and loans tracker (`lent` = owed to me, `borrowed` = I owe).
@@ -10,6 +11,9 @@ class Debts extends Table {
   TextColumn get currencyCode => text().withLength(min: 3, max: 5)();
   IntColumn get principalMinor => integer()();
   IntColumn get paidMinor => integer().withDefault(const Constant(0))();
+  IntColumn get categoryId => integer()
+      .nullable()
+      .references(Categories, #id, onDelete: KeyAction.setNull)();
   TextColumn get dueDate => text().nullable()();
   TextColumn get note => text().withDefault(const Constant(''))();
   BoolColumn get isSettled => boolean().withDefault(const Constant(false))();

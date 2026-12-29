@@ -12,6 +12,7 @@ import 'package:mizaniya/features/budgets/logic/cubit/budgets_cubit.dart';
 import 'package:mizaniya/features/budgets/ui/budgets_screen.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/dashboard/ui/dashboard_screen.dart';
+import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
 import 'package:mizaniya/features/debts/logic/cubit/debts_cubit.dart';
 import 'package:mizaniya/features/goals/logic/cubit/goals_cubit.dart';
 import 'package:mizaniya/features/home/ui/home_shell_screen.dart';
@@ -41,10 +42,9 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
         builder: (context, state) => const SplashScreen(),
       ),
       GoRoute(
-        path: AppRoutes.wallets,
-        builder: (context, state) => BlocProvider<WalletsCubit>(
-          create: (_) => getIt<WalletsCubit>()..watch(),
-          child: const WalletsScreen(),
+        path: AppRoutes.settings,
+        builder: (context, state) => SettingsScreen(
+          backupService: getIt<BackupService>(),
         ),
       ),
       GoRoute(
@@ -54,11 +54,22 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
         ),
       ),
       GoRoute(
+        path: AppRoutes.editWallet,
+        builder: (context, state) {
+          final id = int.tryParse(state.pathParameters['id'] ?? '');
+          return WalletFormScreen(
+            walletRepository: getIt<WalletRepository>(),
+            editWalletId: id,
+          );
+        },
+      ),
+      GoRoute(
         path: AppRoutes.newTransaction,
         builder: (context, state) => TransactionFormScreen(
           walletRepository: getIt<WalletRepository>(),
           categoryRepository: getIt<CategoryRepository>(),
           transactionRepository: getIt<TransactionRepository>(),
+          debtRepository: getIt<DebtRepository>(),
         ),
       ),
       GoRoute(
@@ -106,6 +117,17 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
           StatefulShellBranch(
             routes: [
               GoRoute(
+                path: AppRoutes.wallets,
+                builder: (context, state) => BlocProvider<WalletsCubit>(
+                  create: (_) => getIt<WalletsCubit>()..watch(),
+                  child: const WalletsScreen(),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
                 path: AppRoutes.budgets,
                 builder: (context, state) => BlocProvider<BudgetsCubit>(
                   create: (_) => getIt<BudgetsCubit>()..watch(),
@@ -134,16 +156,6 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
                     ),
                   ],
                   child: const PlanScreen(),
-                ),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.settings,
-                builder: (context, state) => SettingsScreen(
-                  backupService: getIt<BackupService>(),
                 ),
               ),
             ],

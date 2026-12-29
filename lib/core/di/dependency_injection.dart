@@ -119,7 +119,7 @@ Future<void> setupDependencyInjection({
     () => GoalsCubit(getIt<GoalRepository>()),
   );
   getIt.registerFactory<DebtsCubit>(
-    () => DebtsCubit(getIt<DebtRepository>()),
+    () => DebtsCubit(getIt<DebtRepository>(), getIt<CategoryRepository>()),
   );
   getIt.registerFactoryParam<AnalyticsCubit, String, void>(
     (defaultCurrencyCode, _) => AnalyticsCubit(

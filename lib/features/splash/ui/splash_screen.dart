@@ -48,20 +48,14 @@ class _SplashScreenState extends State<SplashScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 84,
-                  height: 84,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: colorScheme.primary.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.account_balance_wallet_rounded,
-                    size: 42,
-                    color: colorScheme.primary,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: Image.asset(
+                    'assets/images/app_icon.png',
+                    width: 88,
+                    height: 88,
+                    fit: BoxFit.cover,
+                    semanticLabel: AppConstants.appName,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),

@@ -22,21 +22,11 @@ class TransactionsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ledger'),
-        actions: [
-          IconButton(
-            tooltip: 'Manage Wallets',
-            onPressed: () => context.push(AppRoutes.wallets),
-            icon: const Icon(Icons.account_balance_wallet_outlined),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Ledger')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push(AppRoutes.newTransaction),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Entry'),
+        label: const Text('Transaction'),
       ),
       body: BlocBuilder<TransactionsCubit, TransactionsState>(
         builder: (context, state) {

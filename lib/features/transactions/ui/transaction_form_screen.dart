@@ -6,10 +6,12 @@ import 'package:mizaniya/core/database/domain_enums.dart';
 import 'package:mizaniya/core/helpers/date_formatters.dart';
 import 'package:mizaniya/core/helpers/finance_icons.dart';
 import 'package:mizaniya/core/money/currency_config.dart';
+import 'package:mizaniya/core/money/insufficient_funds_exception.dart';
 import 'package:mizaniya/core/money/money_amount.dart';
 import 'package:mizaniya/core/routing/routes.dart';
 import 'package:mizaniya/core/theming/styles.dart';
 import 'package:mizaniya/core/widgets/empty_state.dart';
+import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
 import 'package:mizaniya/features/wallets/data/repos/wallet_repository.dart';
@@ -22,11 +24,13 @@ class TransactionFormScreen extends StatefulWidget {
     required this.walletRepository,
     required this.categoryRepository,
     required this.transactionRepository,
+    required this.debtRepository,
   });
 
   final WalletRepository walletRepository;
   final CategoryRepository categoryRepository;
   final TransactionRepository transactionRepository;
+  final DebtRepository debtRepository;
 
   @override
   State<TransactionFormScreen> createState() => _TransactionFormScreenState();
@@ -120,45 +124,193 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   }
 
   Future<void> _showCreateCategoryDialog() async {
-    final controller = TextEditingController();
     final kind = _type == TransactionType.income
         ? CategoryKind.income
         : CategoryKind.expense;
+    final nameController = TextEditingController();
+    final searchController = TextEditingController();
+    var selectedIconKey = kind == CategoryKind.income
+        ? 'payments'
+        : 'shopping_cart';
+    var selectedColorHex = FinanceIcons.categoryColors.first;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          'New ${kind == CategoryKind.income ? 'Income' : 'Expense'} Category',
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-            labelText: 'Category Name',
-            hintText: 'e.g. Coffee, Internet, Consulting',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Create'),
-          ),
-        ],
-      ),
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final theme = Theme.of(context);
+            final icons = FinanceIcons.searchCategoryIcons(
+              searchController.text,
+            );
+            final accent = FinanceIcons.parseHexColor(selectedColorHex);
+            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg + bottomInset,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(AppRadii.md),
+                          ),
+                          child: Icon(
+                            FinanceIcons.resolve(selectedIconKey),
+                            color: accent,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Text(
+                            'New ${kind == CategoryKind.income ? 'Income' : 'Expense'} Category',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: nameController,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Category Name',
+                        hintText: 'e.g. Coffee, Internet, Consulting',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      'Color',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        for (final hex in FinanceIcons.categoryColors)
+                          GestureDetector(
+                            onTap: () =>
+                                setModalState(() => selectedColorHex = hex),
+                            child: Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: FinanceIcons.parseHexColor(hex),
+                                shape: BoxShape.circle,
+                                border: selectedColorHex == hex
+                                    ? Border.all(
+                                        color: theme.colorScheme.onSurface,
+                                        width: 2.5,
+                                      )
+                                    : null,
+                              ),
+                              child: selectedColorHex == hex
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 16,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: searchController,
+                      onChanged: (_) => setModalState(() {}),
+                      decoration: const InputDecoration(
+                        hintText: 'Search icon (e.g. cafe, car, wifi)...',
+                        prefixIcon: Icon(Icons.search_rounded),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    SizedBox(
+                      height: 176,
+                      child: GridView.builder(
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 6,
+                              mainAxisSpacing: AppSpacing.xs,
+                              crossAxisSpacing: AppSpacing.xs,
+                            ),
+                        itemCount: icons.length,
+                        itemBuilder: (context, index) {
+                          final key = icons[index];
+                          final isSelected = key == selectedIconKey;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(AppRadii.md),
+                            onTap: () =>
+                                setModalState(() => selectedIconKey = key),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? accent.withValues(alpha: 0.18)
+                                    : theme.colorScheme.surface,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.md,
+                                ),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? accent
+                                      : theme.colorScheme.outline,
+                                  width: isSelected ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Icon(
+                                FinanceIcons.resolve(key),
+                                size: 22,
+                                color: isSelected
+                                    ? accent
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    FilledButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(true),
+                      child: const Text('Create Category'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
 
-    final name = controller.text.trim();
+    final name = nameController.text.trim();
     if (confirmed != true || name.isEmpty) return;
 
     final newId = await widget.categoryRepository.createCategory(
       name: name,
       kind: kind,
+      iconKey: selectedIconKey,
+      colorHex: selectedColorHex,
     );
     final refreshed = await widget.categoryRepository.getCategories();
     if (!mounted) return;
@@ -227,6 +379,9 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       }
 
       if (mounted) context.pop(true);
+    } on InsufficientFundsException catch (e) {
+      if (!mounted) return;
+      await _handleInsufficientFunds(e, amount);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -234,6 +389,94 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       ).showSnackBar(SnackBar(content: Text(e.toString())));
     } finally {
       if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _handleInsufficientFunds(
+    InsufficientFundsException error,
+    MoneyAmount amount,
+  ) async {
+    final isExpense = _type == TransactionType.expense;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Insufficient Balance'),
+        content: Text(
+          '${error.walletName} only has ${error.formattedAvailable} available, '
+          'which is not enough for ${error.formattedRequested}.\n\n'
+          'Wallet balances cannot go negative. You can save this expense directly '
+          'as a debt (with its category), or go to Plan → Debts to record a loan first.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('cancel'),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogContext).pop('go_debts'),
+            child: const Text('Go to Debts'),
+          ),
+          if (isExpense)
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop('save_debt'),
+              child: const Text('Save as Debt'),
+            ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+    if (action == 'go_debts') {
+      context.pop();
+      context.go(AppRoutes.plan);
+      return;
+    }
+
+    if (action == 'save_debt') {
+      final personController = TextEditingController();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Save Expense as Debt'),
+          content: TextField(
+            controller: personController,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Owed to (Person / Store)',
+              hintText: 'e.g. Grocery Store, Karim',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Save Debt'),
+            ),
+          ],
+        ),
+      );
+      final person = personController.text.trim();
+      if (confirmed != true || person.isEmpty || !mounted) return;
+
+      await widget.debtRepository.createDebt(
+        personName: person,
+        direction: DebtDirection.borrowed,
+        currencyCode: _currency.code,
+        principalMinor: amount.minorUnits,
+        categoryId: _categoryId,
+        note: _noteController.text.trim(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Saved as debt with category under Plan → Debts.'),
+        ),
+      );
+      context.pop(true);
     }
   }
 
@@ -522,10 +765,17 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                 const SizedBox(height: AppSpacing.md),
                 TextFormField(
                   controller: _noteController,
+                  textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
-                    labelText: 'Note (optional)',
-                    hintText: 'Merchant, description, or reference',
+                    labelText: 'Name',
+                    hintText: 'e.g. Supermarket, Monthly Salary, Coffee',
                   ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Transaction name is required.';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 FilledButton(

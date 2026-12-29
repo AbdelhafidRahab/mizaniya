@@ -41,7 +41,7 @@ class BudgetsScreen extends StatelessWidget {
                 ? null
                 : () => _openForm(context, state),
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Add Budget'),
+            label: const Text('Budget'),
           ),
           body: Align(
             alignment: Alignment.topCenter,
