@@ -6,16 +6,29 @@ import 'package:mizaniya/core/database/app_database.dart';
 import 'package:mizaniya/core/database/domain_enums.dart';
 import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
 import 'package:mizaniya/features/debts/logic/cubit/debts_state.dart';
+import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
 
 /// Reactive cubit managing lent/borrowed debts and partial repayments.
 class DebtsCubit extends Cubit<DebtsState> {
-  DebtsCubit(this._debtRepo) : super(const DebtsState());
+  DebtsCubit(this._debtRepo, this._categoryRepo) : super(const DebtsState());
 
   final DebtRepository _debtRepo;
+  final CategoryRepository _categoryRepo;
   StreamSubscription<List<Debt>>? _sub;
+  StreamSubscription<List<Category>>? _catSub;
 
   void watch() {
     unawaited(_sub?.cancel());
+    unawaited(_catSub?.cancel());
+    _catSub = _categoryRepo.watchCategories(includeArchived: true).listen((
+      cats,
+    ) {
+      emit(
+        state.copyWith(
+          categoryNamesById: {for (final c in cats) c.id: c.name},
+        ),
+      );
+    });
     _sub = _debtRepo.watchDebts().listen(
       (list) => emit(
         state.copyWith(isLoading: false, allDebts: list, clearError: true),
@@ -68,7 +81,10 @@ class DebtsCubit extends Cubit<DebtsState> {
 
   @override
   Future<void> close() async {
-    await _sub?.cancel();
+    await Future.wait([
+      ?_sub?.cancel(),
+      ?_catSub?.cancel(),
+    ]);
     return super.close();
   }
 }

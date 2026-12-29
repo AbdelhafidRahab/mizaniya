@@ -5,6 +5,7 @@ import 'package:mizaniya/core/database/app_database.dart';
 import 'package:mizaniya/core/database/domain_enums.dart';
 import 'package:mizaniya/core/global_fuctionality/data/models/app_preferences.dart';
 import 'package:mizaniya/core/global_fuctionality/data/repos/settings_repository.dart';
+import 'package:mizaniya/core/money/insufficient_funds_exception.dart';
 import 'package:mizaniya/core/money/money_amount.dart';
 import 'package:mizaniya/features/budgets/data/repos/budget_repository.dart';
 import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
@@ -172,6 +173,7 @@ void main() {
       name: 'CCP',
       type: WalletType.bank,
       defaultCurrencyCode: 'DZD',
+      initialBalances: {'DZD': 10000000},
     );
     final ruleId = await recurring.createRule(
       title: 'Monthly Rent',
@@ -268,5 +270,95 @@ void main() {
     await settings.setString(PreferenceKeys.themeMode, 'dark');
     final prefs = AppPreferences.fromMap(await settings.getAll());
     expect(prefs.currency.code, 'EUR');
+  });
+
+  test('edits wallet balance only without transactions and cascade deletes', () async {
+    final ccpId = await wallets.createWallet(
+      name: 'CCP',
+      type: WalletType.bank,
+      defaultCurrencyCode: 'DZD',
+      initialBalances: {'DZD': 1000000},
+    );
+    final cardId = await wallets.createLinkedCard(
+      name: 'Edahabia',
+      parentWalletId: ccpId,
+    );
+
+    // No transactions yet -> opening balance can be edited.
+    await wallets.updateWallet(
+      id: ccpId,
+      name: 'CCP Main',
+      colorHex: '#2563EB',
+      openingBalanceMinor: 2000000,
+    );
+    expect((await wallets.getWalletBalances(ccpId))['DZD'], const MoneyAmount(2000000));
+
+    // Add a transaction -> balance becomes locked against opening balance edits.
+    await transactions.recordIncomeOrExpense(
+      type: TransactionType.expense,
+      walletId: cardId,
+      currencyCode: 'DZD',
+      amountMinor: 500000,
+      occurredOn: '2026-12-29',
+      note: 'Groceries',
+    );
+    await wallets.updateWallet(
+      id: ccpId,
+      name: 'CCP Renamed',
+      colorHex: '#059669',
+      openingBalanceMinor: 9999999, // ignored because transactions exist
+    );
+    expect((await wallets.getById(ccpId))!.name, 'CCP Renamed');
+    expect((await wallets.getWalletBalances(ccpId))['DZD'], const MoneyAmount(1500000));
+
+    // Cascade delete removes parent bank, linked card, and all transactions.
+    await wallets.deleteWalletCascade(ccpId);
+    expect(await wallets.getById(ccpId), isNull);
+    expect(await wallets.getById(cardId), isNull);
+    expect(await transactions.getTransactionsForMonth('2026-12'), isEmpty);
+  });
+
+  test('prevents negative wallet balance and saves debt with category', () async {
+    final cashId = await wallets.createWallet(
+      name: 'Cash',
+      type: WalletType.cash,
+      defaultCurrencyCode: 'DZD',
+      initialBalances: {'DZD': 100000}, // 1,000.00 DA
+    );
+    final groceries = (await categories.getCategories(
+      kind: CategoryKind.expense,
+    )).first;
+
+    await expectLater(
+      transactions.recordIncomeOrExpense(
+        type: TransactionType.expense,
+        walletId: cashId,
+        currencyCode: 'DZD',
+        amountMinor: 250000, // 2,500.00 DA > 1,000.00 DA available
+        occurredOn: '2026-12-29',
+        categoryId: groceries.id,
+        note: 'Big market run',
+      ),
+      throwsA(isA<InsufficientFundsException>()),
+    );
+
+    // Balance remains untouched and non-negative.
+    expect(
+      (await wallets.getWalletBalances(cashId))['DZD'],
+      const MoneyAmount(100000),
+    );
+
+    // Saving the expense as a debt preserves categoryId.
+    await debts.createDebt(
+      personName: 'Supermarket',
+      direction: DebtDirection.borrowed,
+      currencyCode: 'DZD',
+      principalMinor: 250000,
+      categoryId: groceries.id,
+      note: 'Big market run',
+    );
+    final savedDebt = (await debts.watchDebts().first).single;
+    expect(savedDebt.categoryId, groceries.id);
+    expect(savedDebt.note, 'Big market run');
   });
 }

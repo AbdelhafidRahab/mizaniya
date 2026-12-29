@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import 'package:mizaniya/core/database/app_database.dart';
 import 'package:mizaniya/core/database/domain_enums.dart';
 import 'package:mizaniya/core/helpers/date_formatters.dart';
+import 'package:mizaniya/core/money/insufficient_funds_exception.dart';
 import 'package:mizaniya/features/recurring/data/repos/recurring_repository.dart';
 import 'package:mizaniya/features/recurring/domain/recurring_schedule.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
@@ -41,18 +42,22 @@ class RecurringEngine {
 
       if (schedule.dueDates.isEmpty && !schedule.reachedEndDate) continue;
 
-      await _db.transaction(() async {
-        for (final dueDate in schedule.dueDates) {
-          final posted = await _postIdempotently(rule, dueDate);
-          if (posted) postedCount++;
-        }
+      try {
+        await _db.transaction(() async {
+          for (final dueDate in schedule.dueDates) {
+            final posted = await _postIdempotently(rule, dueDate);
+            if (posted) postedCount++;
+          }
 
-        await _recurringRepo.updateSchedule(
-          rule.id,
-          nextRunDate: schedule.nextRunDateAfter,
-          isActive: schedule.reachedEndDate ? false : null,
-        );
-      });
+          await _recurringRepo.updateSchedule(
+            rule.id,
+            nextRunDate: schedule.nextRunDateAfter,
+            isActive: schedule.reachedEndDate ? false : null,
+          );
+        });
+      } on InsufficientFundsException {
+        // Leave rule due without crashing startup when wallet lacks funds.
+      }
     }
 
     return postedCount;

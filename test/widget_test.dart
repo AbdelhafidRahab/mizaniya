@@ -42,7 +42,7 @@ void main() {
     await tester.pump(Duration.zero);
   });
 
-  testWidgets('desktop shortcut Ctrl+5 navigates from Overview to Settings', (
+  testWidgets('desktop shortcut Ctrl+3 navigates from Overview to Wallets', (
     tester,
   ) async {
     await tester.pumpWidget(const MyApp());
@@ -50,12 +50,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('Export Transactions (CSV)'), findsOneWidget);
+    expect(find.text('Wallets & Cards'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(Duration.zero);

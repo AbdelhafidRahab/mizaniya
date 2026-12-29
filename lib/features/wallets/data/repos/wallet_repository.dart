@@ -148,6 +148,96 @@ class WalletRepository {
         .watch();
   }
 
+  Stream<List<Wallet>> watchArchivedWallets() {
+    return (_db.select(_db.wallets)
+          ..where((w) => w.isArchived.equals(true))
+          ..orderBy([(w) => OrderingTerm.desc(w.createdAt)]))
+        .watch();
+  }
+
+  Future<bool> hasTransactions(int walletId) async {
+    final rows =
+        await (_db.select(_db.transactions)
+              ..where(
+                (t) =>
+                    t.walletId.equals(walletId) |
+                    t.toWalletId.equals(walletId) |
+                    t.cardWalletId.equals(walletId),
+              )
+              ..limit(1))
+            .get();
+    return rows.isNotEmpty;
+  }
+
+  /// Updates a wallet's metadata. Opening balance is only updated when the
+  /// wallet is not a linked card AND has zero associated transactions.
+  Future<void> updateWallet({
+    required int id,
+    required String name,
+    required String colorHex,
+    int? openingBalanceMinor,
+  }) async {
+    await _db.transaction(() async {
+      final existing = await getById(id);
+      if (existing == null) return;
+
+      await (_db.update(_db.wallets)..where((w) => w.id.equals(id))).write(
+        WalletsCompanion(
+          name: Value(name.trim()),
+          colorHex: Value(colorHex),
+        ),
+      );
+
+      if (openingBalanceMinor != null && existing.linkedWalletId == null) {
+        final hasTxs = await hasTransactions(id);
+        if (!hasTxs) {
+          await _db
+              .into(_db.walletBalances)
+              .insertOnConflictUpdate(
+                WalletBalancesCompanion.insert(
+                  walletId: id,
+                  currencyCode: existing.defaultCurrencyCode,
+                  openingBalanceMinor: Value(openingBalanceMinor),
+                ),
+              );
+        }
+      }
+    });
+  }
+
+  /// Permanently deletes a wallet along with all transactions, recurring rules,
+  /// and child linked cards associated with it.
+  Future<void> deleteWalletCascade(int id) async {
+    await _db.transaction(() async {
+      // Find any linked cards pointing to this bank wallet so they are cleaned
+      // up cleanly before deleting the parent.
+      final childCards = await (_db.select(
+        _db.wallets,
+      )..where((w) => w.linkedWalletId.equals(id))).get();
+      final idsToDelete = {id, for (final c in childCards) c.id};
+
+      await (_db.delete(_db.transactions)..where(
+            (t) =>
+                t.walletId.isIn(idsToDelete) |
+                t.toWalletId.isIn(idsToDelete) |
+                t.cardWalletId.isIn(idsToDelete),
+          ))
+          .go();
+
+      await (_db.delete(_db.recurringRules)..where(
+            (r) =>
+                r.walletId.isIn(idsToDelete) | r.toWalletId.isIn(idsToDelete),
+          ))
+          .go();
+
+      // Delete child linked cards first to satisfy ON DELETE RESTRICT.
+      for (final card in childCards) {
+        await (_db.delete(_db.wallets)..where((w) => w.id.equals(card.id))).go();
+      }
+      await (_db.delete(_db.wallets)..where((w) => w.id.equals(id))).go();
+    });
+  }
+
   Future<List<Wallet>> getActiveWallets() {
     return (_db.select(_db.wallets)
           ..where((w) => w.isArchived.equals(false))

@@ -15,12 +15,14 @@ final class DebtsState {
   const DebtsState({
     this.isLoading = true,
     this.allDebts = const [],
+    this.categoryNamesById = const {},
     this.filter = DebtFilter.open,
     this.errorMessage,
   });
 
   final bool isLoading;
   final List<Debt> allDebts;
+  final Map<int, String> categoryNamesById;
   final DebtFilter filter;
   final String? errorMessage;
 
@@ -62,6 +64,7 @@ final class DebtsState {
   DebtsState copyWith({
     bool? isLoading,
     List<Debt>? allDebts,
+    Map<int, String>? categoryNamesById,
     DebtFilter? filter,
     String? errorMessage,
     bool clearError = false,
@@ -69,6 +72,7 @@ final class DebtsState {
     return DebtsState(
       isLoading: isLoading ?? this.isLoading,
       allDebts: allDebts ?? this.allDebts,
+      categoryNamesById: categoryNamesById ?? this.categoryNamesById,
       filter: filter ?? this.filter,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );

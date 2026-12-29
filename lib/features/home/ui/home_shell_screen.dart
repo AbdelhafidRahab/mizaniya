@@ -29,6 +29,11 @@ class HomeShellScreen extends StatelessWidget {
       selectedIcon: Icons.receipt_long_rounded,
     ),
     _NavDestination(
+      label: 'Wallets',
+      icon: Icons.account_balance_wallet_outlined,
+      selectedIcon: Icons.account_balance_wallet_rounded,
+    ),
+    _NavDestination(
       label: 'Budgets',
       icon: Icons.pie_chart_outline_rounded,
       selectedIcon: Icons.pie_chart_rounded,
@@ -37,11 +42,6 @@ class HomeShellScreen extends StatelessWidget {
       label: 'Plan',
       icon: Icons.savings_outlined,
       selectedIcon: Icons.savings_rounded,
-    ),
-    _NavDestination(
-      label: 'Settings',
-      icon: Icons.tune_outlined,
-      selectedIcon: Icons.tune_rounded,
     ),
   ];
 

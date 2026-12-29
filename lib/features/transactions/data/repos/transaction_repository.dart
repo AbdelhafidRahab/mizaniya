@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'package:mizaniya/core/database/app_database.dart';
 import 'package:mizaniya/core/database/domain_enums.dart';
+import 'package:mizaniya/core/money/insufficient_funds_exception.dart';
 
 /// Atomic ledger repository for income, expenses, and inter-wallet transfers.
 ///
@@ -46,6 +47,14 @@ class TransactionRepository {
 
     return _db.transaction(() async {
       final resolved = await _resolveEffectiveWallet(walletId);
+      if (type == TransactionType.expense) {
+        await _assertSufficientBalance(
+          effectiveWalletId: resolved.effectiveWalletId,
+          walletName: resolved.walletName,
+          currencyCode: normalizedCurrency,
+          requiredMinor: amountMinor,
+        );
+      }
       await _ensureCurrencyPocket(resolved.effectiveWalletId, normalizedCurrency);
 
       return _db
@@ -110,6 +119,13 @@ class TransactionRepository {
         );
       }
 
+      await _assertSufficientBalance(
+        effectiveWalletId: src.effectiveWalletId,
+        walletName: src.walletName,
+        currencyCode: srcCurrency,
+        requiredMinor: amountMinor,
+      );
+
       await _ensureCurrencyPocket(src.effectiveWalletId, srcCurrency);
       await _ensureCurrencyPocket(dst.effectiveWalletId, dstCurrency);
 
@@ -171,9 +187,8 @@ class TransactionRepository {
         .watch();
   }
 
-  Future<({int effectiveWalletId, int? cardWalletId})> _resolveEffectiveWallet(
-    int walletId,
-  ) async {
+  Future<({int effectiveWalletId, int? cardWalletId, String walletName})>
+  _resolveEffectiveWallet(int walletId) async {
     final wallet = await (_db.select(
       _db.wallets,
     )..where((w) => w.id.equals(walletId))).getSingleOrNull();
@@ -181,12 +196,73 @@ class TransactionRepository {
       throw ArgumentError.value(walletId, 'walletId', 'Wallet does not exist.');
     }
     if (wallet.linkedWalletId != null) {
+      final parent = await (_db.select(
+        _db.wallets,
+      )..where((w) => w.id.equals(wallet.linkedWalletId!))).getSingleOrNull();
       return (
         effectiveWalletId: wallet.linkedWalletId!,
         cardWalletId: wallet.id,
+        walletName: parent?.name ?? wallet.name,
       );
     }
-    return (effectiveWalletId: wallet.id, cardWalletId: null);
+    return (
+      effectiveWalletId: wallet.id,
+      cardWalletId: null,
+      walletName: wallet.name,
+    );
+  }
+
+  Future<void> _assertSufficientBalance({
+    required int effectiveWalletId,
+    required String walletName,
+    required String currencyCode,
+    required int requiredMinor,
+  }) async {
+    final pocket =
+        await (_db.select(_db.walletBalances)..where(
+              (b) =>
+                  b.walletId.equals(effectiveWalletId) &
+                  b.currencyCode.equals(currencyCode),
+            ))
+            .getSingleOrNull();
+    var available = pocket?.openingBalanceMinor ?? 0;
+
+    final txRows =
+        await (_db.select(_db.transactions)..where(
+              (t) =>
+                  t.walletId.equals(effectiveWalletId) |
+                  t.toWalletId.equals(effectiveWalletId),
+            ))
+            .get();
+
+    for (final tx in txRows) {
+      final txType = TransactionType.fromDb(tx.type);
+      if (tx.walletId == effectiveWalletId && tx.currencyCode == currencyCode) {
+        switch (txType) {
+          case TransactionType.income:
+            available += tx.amountMinor;
+          case TransactionType.expense:
+          case TransactionType.transfer:
+            available -= tx.amountMinor;
+        }
+      }
+      if (txType == TransactionType.transfer &&
+          tx.toWalletId == effectiveWalletId) {
+        final destCurrency = tx.toCurrencyCode ?? tx.currencyCode;
+        if (destCurrency == currencyCode) {
+          available += tx.convertedAmountMinor ?? tx.amountMinor;
+        }
+      }
+    }
+
+    if (requiredMinor > available) {
+      throw InsufficientFundsException(
+        walletName: walletName,
+        currencyCode: currencyCode,
+        availableMinor: available,
+        requestedMinor: requiredMinor,
+      );
+    }
   }
 
   Future<void> _ensureCurrencyPocket(int walletId, String currencyCode) async {

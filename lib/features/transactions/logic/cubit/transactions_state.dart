@@ -27,6 +27,9 @@ final class TransactionListItem {
   final String? categoryColorHex;
 
   String get title {
+    if (transaction.note.trim().isNotEmpty) {
+      return transaction.note.trim();
+    }
     if (type == TransactionType.transfer) {
       return '$walletName → ${toWalletName ?? 'Wallet'}';
     }
@@ -34,9 +37,14 @@ final class TransactionListItem {
   }
 
   String get subtitle {
-    final parts = <String>[walletName];
+    final parts = <String>[];
+    if (type == TransactionType.transfer) {
+      parts.add('$walletName → ${toWalletName ?? 'Wallet'}');
+    } else {
+      if (categoryName != null) parts.add(categoryName!);
+      parts.add(walletName);
+    }
     if (cardName != null) parts.add('via $cardName');
-    if (transaction.note.isNotEmpty) parts.add(transaction.note);
     return parts.join(' • ');
   }
 }

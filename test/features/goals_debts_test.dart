@@ -114,7 +114,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('Owed to Me'), findsOneWidget);
       expect(find.text('I Owe'), findsOneWidget);
@@ -125,12 +126,15 @@ void main() {
 
       // Tap Pay on first debt (prefilled with full remaining amount) -> settles.
       await tester.tap(find.text('Pay').first);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       await tester.tap(find.text('Record'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
 
       await tester.tap(find.text('Settled'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Settled'), findsWidgets);
 
       await tester.pumpWidget(const SizedBox.shrink());

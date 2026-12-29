@@ -7,7 +7,6 @@ import 'package:mizaniya/core/global_fuctionality/data/models/app_preferences.da
 import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.dart';
 import 'package:mizaniya/core/helpers/constants.dart';
 import 'package:mizaniya/core/helpers/date_formatters.dart';
-import 'package:mizaniya/core/helpers/finance_icons.dart';
 import 'package:mizaniya/core/money/currency_config.dart';
 import 'package:mizaniya/core/money/money_amount.dart';
 import 'package:mizaniya/core/routing/routes.dart';
@@ -17,7 +16,6 @@ import 'package:mizaniya/features/budgets/domain/budget_evaluator.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_cubit.dart';
 import 'package:mizaniya/features/dashboard/logic/cubit/dashboard_state.dart';
 import 'package:mizaniya/features/transactions/logic/cubit/transactions_state.dart';
-import 'package:mizaniya/features/wallets/data/models/wallet_balance_summary.dart';
 
 /// Primary financial overview screen displaying live multi-currency net
 /// balances, monthly cashflow, active wallets, and recent activity.
@@ -35,33 +33,22 @@ class DashboardScreen extends StatelessWidget {
 
         return BlocBuilder<DashboardCubit, DashboardState>(
           builder: (context, state) {
-            final totals = state.totalsByCurrency.isEmpty
-                ? {defaultCurrency.code: MoneyAmount.zero}
-                : state.totalsByCurrency;
-
-            final monthIncomeText = _formatCurrencyMap(
-              state.monthlyIncomeByCurrency,
-              defaultCurrency,
+            final availableCurrencies = state.availableCurrencies;
+            final activeCode = state.resolveActiveCurrency(
+              defaultCurrency.code,
             );
-            final monthExpenseText = _formatCurrencyMap(
-              state.monthlyExpenseByCurrency,
-              defaultCurrency,
-            );
+            final activeCurrency = CurrencyConfig.byCode(activeCode);
+            final activeBalance =
+                state.totalsByCurrency[activeCode] ?? MoneyAmount.zero;
+            final activeMonthIncome =
+                state.monthlyIncomeByCurrency[activeCode] ?? MoneyAmount.zero;
+            final activeMonthExpense =
+                state.monthlyExpenseByCurrency[activeCode] ?? MoneyAmount.zero;
 
             return Scaffold(
               appBar: AppBar(
                 title: const Text('Overview'),
                 actions: [
-                  IconButton(
-                    tooltip: 'Analytics',
-                    onPressed: () => context.push(AppRoutes.analytics),
-                    icon: const Icon(Icons.bar_chart_rounded),
-                  ),
-                  IconButton(
-                    tooltip: 'Wallets & Cards',
-                    onPressed: () => context.push(AppRoutes.wallets),
-                    icon: const Icon(Icons.account_balance_wallet_outlined),
-                  ),
                   IconButton(
                     tooltip: isDark
                         ? 'Switch to light mode'
@@ -77,13 +64,18 @@ class DashboardScreen extends StatelessWidget {
                           : Icons.dark_mode_rounded,
                     ),
                   ),
+                  IconButton(
+                    tooltip: 'Settings',
+                    onPressed: () => context.push(AppRoutes.settings),
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
                   const SizedBox(width: AppSpacing.xs),
                 ],
               ),
               floatingActionButton: FloatingActionButton.extended(
                 onPressed: () => context.push(AppRoutes.newTransaction),
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Add Entry'),
+                label: const Text('Transaction'),
               ),
               body: Align(
                 alignment: Alignment.topCenter,
@@ -99,14 +91,29 @@ class DashboardScreen extends StatelessWidget {
                       96,
                     ),
                     children: [
-                      _NetWorthCard(totals: totals),
-                      const SizedBox(height: AppSpacing.md),
+                      _NetWorthCard(
+                        balance: activeBalance,
+                        activeCurrency: activeCurrency,
+                        availableCurrencies: availableCurrencies,
+                        onSelectCurrency: (code) =>
+                            context.read<DashboardCubit>().selectCurrency(code),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      Text(
+                        DateFormatters.formatYearMonth(state.yearMonth),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
                       Row(
                         children: [
                           Expanded(
                             child: _CashflowTile(
-                              label: 'Monthly Income',
-                              amount: monthIncomeText,
+                              label: 'Income',
+                              amount: activeMonthIncome.format(
+                                currency: activeCurrency,
+                              ),
                               icon: Icons.arrow_downward_rounded,
                               accentColor: AppColors.income,
                             ),
@@ -114,8 +121,10 @@ class DashboardScreen extends StatelessWidget {
                           const SizedBox(width: AppSpacing.md),
                           Expanded(
                             child: _CashflowTile(
-                              label: 'Monthly Expense',
-                              amount: monthExpenseText,
+                              label: 'Expense',
+                              amount: activeMonthExpense.format(
+                                currency: activeCurrency,
+                              ),
                               icon: Icons.arrow_upward_rounded,
                               accentColor: isDark
                                   ? AppColors.expenseDark
@@ -129,8 +138,6 @@ class DashboardScreen extends StatelessWidget {
                         _BudgetAlertsBanner(alerts: state.budgetAlerts),
                         const SizedBox(height: AppSpacing.lg),
                       ],
-                      _WalletsSection(wallets: state.wallets),
-                      const SizedBox(height: AppSpacing.lg),
                       _RecentActivitySection(
                         items: state.recentTransactions,
                       ),
@@ -144,34 +151,26 @@ class DashboardScreen extends StatelessWidget {
       },
     );
   }
-
-  static String _formatCurrencyMap(
-    Map<String, MoneyAmount> map,
-    CurrencyConfig fallbackCurrency,
-  ) {
-    if (map.isEmpty) {
-      return MoneyAmount.zero.format(currency: fallbackCurrency);
-    }
-    return map.entries
-        .map(
-          (e) => e.value.format(currency: CurrencyConfig.byCode(e.key)),
-        )
-        .join(' · ');
-  }
 }
 
 class _NetWorthCard extends StatelessWidget {
-  const _NetWorthCard({required this.totals});
+  const _NetWorthCard({
+    required this.balance,
+    required this.activeCurrency,
+    required this.availableCurrencies,
+    required this.onSelectCurrency,
+  });
 
-  final Map<String, MoneyAmount> totals;
+  final MoneyAmount balance;
+  final CurrencyConfig activeCurrency;
+  final List<String> availableCurrencies;
+  final ValueChanged<String> onSelectCurrency;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final entries = totals.entries.toList(growable: false);
-    final primary = entries.first;
-    final secondary = entries.skip(1).toList(growable: false);
+    final hasMultipleCurrencies = availableCurrencies.length > 1;
 
     return Card(
       child: Padding(
@@ -199,7 +198,7 @@ class _NetWorthCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadii.pill),
                   ),
                   child: Text(
-                    entries.map((e) => e.key).join(' / '),
+                    activeCurrency.code,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colorScheme.onPrimaryContainer,
                       fontWeight: FontWeight.w700,
@@ -210,32 +209,24 @@ class _NetWorthCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              primary.value.format(
-                currency: CurrencyConfig.byCode(primary.key),
-              ),
+              balance.format(currency: activeCurrency),
               style: theme.textTheme.headlineLarge?.copyWith(
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.8,
                 fontFeatures: AppTheme.tabularFigures,
               ),
             ),
-            if (secondary.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
+            if (hasMultipleCurrencies) ...[
+              const SizedBox(height: AppSpacing.md),
               Wrap(
-                spacing: AppSpacing.sm,
+                spacing: AppSpacing.xs,
                 runSpacing: AppSpacing.xs,
                 children: [
-                  for (final entry in secondary)
-                    Chip(
-                      label: Text(
-                        entry.value.format(
-                          currency: CurrencyConfig.byCode(entry.key),
-                        ),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: AppTheme.tabularFigures,
-                        ),
-                      ),
+                  for (final code in availableCurrencies)
+                    ChoiceChip(
+                      label: Text(code),
+                      selected: code == activeCurrency.code,
+                      onSelected: (_) => onSelectCurrency(code),
                     ),
                 ],
               ),
@@ -385,153 +376,6 @@ class _BudgetAlertsBanner extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _WalletsSection extends StatelessWidget {
-  const _WalletsSection({required this.wallets});
-
-  final List<WalletWithBalances> wallets;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Wallets & Cards',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            TextButton(
-              onPressed: () => context.push(AppRoutes.wallets),
-              child: const Text('Manage'),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        if (wallets.isEmpty)
-          Card(
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(AppSpacing.md),
-              leading: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                ),
-                child: Icon(
-                  Icons.account_balance_wallet_rounded,
-                  color: colorScheme.primary,
-                ),
-              ),
-              title: const Text('Add your first wallet'),
-              subtitle: const Text(
-                'Cash, CCP/Bank, multi-currency accounts, or linked cards.',
-              ),
-              trailing: FilledButton(
-                onPressed: () => context.push(AppRoutes.newWallet),
-                child: const Text('Add'),
-              ),
-            ),
-          )
-        else
-          SizedBox(
-            height: 112,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: wallets.length,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
-              itemBuilder: (context, index) {
-                final item = wallets[index];
-                final w = item.wallet;
-                final accent = FinanceIcons.parseHexColor(w.colorHex);
-                final primaryCode = w.defaultCurrencyCode;
-                final primaryBal = item.balanceFor(primaryCode).format(
-                  currency: CurrencyConfig.byCode(primaryCode),
-                );
-                final extraCount = item.balances.length - 1;
-
-                return SizedBox(
-                  width: 196,
-                  child: Card(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(AppRadii.lg),
-                      onTap: () => context.push(AppRoutes.wallets),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  FinanceIcons.resolve(w.iconKey),
-                                  size: 18,
-                                  color: accent,
-                                ),
-                                const SizedBox(width: AppSpacing.xs),
-                                Expanded(
-                                  child: Text(
-                                    w.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  primaryBal,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    fontFeatures: AppTheme.tabularFigures,
-                                  ),
-                                ),
-                                if (item.isLinkedCard)
-                                  Text(
-                                    'Linked Card',
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: colorScheme.primary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  )
-                                else if (extraCount > 0)
-                                  Text(
-                                    '+$extraCount more currencies',
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-      ],
     );
   }
 }

@@ -8,6 +8,7 @@ final class DashboardState {
   const DashboardState({
     this.isLoading = true,
     this.yearMonth = '',
+    this.selectedCurrencyCode,
     this.totalsByCurrency = const {},
     this.monthlyIncomeByCurrency = const {},
     this.monthlyExpenseByCurrency = const {},
@@ -18,6 +19,7 @@ final class DashboardState {
 
   final bool isLoading;
   final String yearMonth;
+  final String? selectedCurrencyCode;
   final Map<String, MoneyAmount> totalsByCurrency;
   final Map<String, MoneyAmount> monthlyIncomeByCurrency;
   final Map<String, MoneyAmount> monthlyExpenseByCurrency;
@@ -25,9 +27,34 @@ final class DashboardState {
   final List<TransactionListItem> recentTransactions;
   final List<BudgetProgress> budgetAlerts;
 
+  /// Ordered unique currencies present across active wallets and current-month
+  /// transactions.
+  List<String> get availableCurrencies {
+    final set = <String>{
+      ...totalsByCurrency.keys,
+      ...monthlyIncomeByCurrency.keys,
+      ...monthlyExpenseByCurrency.keys,
+    };
+    return set.toList(growable: false);
+  }
+
+  /// Resolves the active display currency: user-selected if still available,
+  /// otherwise the first currency held, or [fallbackCode] when no accounts
+  /// exist yet.
+  String resolveActiveCurrency(String fallbackCode) {
+    final available = availableCurrencies;
+    if (available.isEmpty) return fallbackCode.toUpperCase();
+    if (selectedCurrencyCode != null &&
+        available.contains(selectedCurrencyCode)) {
+      return selectedCurrencyCode!;
+    }
+    return available.first;
+  }
+
   DashboardState copyWith({
     bool? isLoading,
     String? yearMonth,
+    String? selectedCurrencyCode,
     Map<String, MoneyAmount>? totalsByCurrency,
     Map<String, MoneyAmount>? monthlyIncomeByCurrency,
     Map<String, MoneyAmount>? monthlyExpenseByCurrency,
@@ -38,6 +65,7 @@ final class DashboardState {
     return DashboardState(
       isLoading: isLoading ?? this.isLoading,
       yearMonth: yearMonth ?? this.yearMonth,
+      selectedCurrencyCode: selectedCurrencyCode ?? this.selectedCurrencyCode,
       totalsByCurrency: totalsByCurrency ?? this.totalsByCurrency,
       monthlyIncomeByCurrency:
           monthlyIncomeByCurrency ?? this.monthlyIncomeByCurrency,
