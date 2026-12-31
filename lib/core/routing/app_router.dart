@@ -22,6 +22,7 @@ import 'package:mizaniya/features/settings/data/backup_service.dart';
 import 'package:mizaniya/features/settings/ui/settings_screen.dart';
 import 'package:mizaniya/features/splash/ui/splash_screen.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
+import 'package:mizaniya/features/transactions/data/repos/template_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
 import 'package:mizaniya/features/transactions/logic/cubit/transactions_cubit.dart';
 import 'package:mizaniya/features/transactions/ui/transaction_form_screen.dart';
@@ -70,6 +71,7 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
           categoryRepository: getIt<CategoryRepository>(),
           transactionRepository: getIt<TransactionRepository>(),
           debtRepository: getIt<DebtRepository>(),
+          templateRepository: getIt<TemplateRepository>(),
         ),
       ),
       GoRoute(

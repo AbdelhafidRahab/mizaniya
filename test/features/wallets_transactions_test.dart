@@ -101,9 +101,14 @@ void main() {
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
 
-      // Net balance dropped to 45,500.00 DA; monthly expense is 4,500.00 DA.
+      // Net balance dropped to 45,500.00 DA; today's expense is 4,500.00 DA.
       expect(find.text('45,500.00 DA'), findsWidgets);
       expect(find.text('4,500.00 DA'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Weekly market'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Weekly market'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());

@@ -7,6 +7,7 @@ abstract final class PreferenceKeys {
   static const String themeMode = 'theme_mode';
   static const String defaultCurrency = 'default_currency';
   static const String firstDayOfMonth = 'first_day_of_month';
+  static const String defaultWalletId = 'default_wallet_id';
 }
 
 /// Immutable user preferences shared across the entire application.
@@ -15,11 +16,13 @@ final class AppPreferences {
     this.themeMode = ThemeMode.system,
     this.currency = CurrencyConfig.defaultCurrency,
     this.firstDayOfMonth = 1,
+    this.defaultWalletId,
   }) : assert(firstDayOfMonth >= 1 && firstDayOfMonth <= 28);
 
   final ThemeMode themeMode;
   final CurrencyConfig currency;
   final int firstDayOfMonth;
+  final int? defaultWalletId;
 
   factory AppPreferences.fromMap(Map<String, String> map) {
     final themeRaw = map[PreferenceKeys.themeMode];
@@ -36,11 +39,15 @@ final class AppPreferences {
     final firstDay = (parsedDay != null && parsedDay >= 1 && parsedDay <= 28)
         ? parsedDay
         : 1;
+    final defaultWalletId = int.tryParse(
+      map[PreferenceKeys.defaultWalletId] ?? '',
+    );
 
     return AppPreferences(
       themeMode: themeMode,
       currency: currency,
       firstDayOfMonth: firstDay,
+      defaultWalletId: defaultWalletId,
     );
   }
 
@@ -48,11 +55,16 @@ final class AppPreferences {
     ThemeMode? themeMode,
     CurrencyConfig? currency,
     int? firstDayOfMonth,
+    int? defaultWalletId,
+    bool clearDefaultWallet = false,
   }) {
     return AppPreferences(
       themeMode: themeMode ?? this.themeMode,
       currency: currency ?? this.currency,
       firstDayOfMonth: firstDayOfMonth ?? this.firstDayOfMonth,
+      defaultWalletId: clearDefaultWallet
+          ? null
+          : (defaultWalletId ?? this.defaultWalletId),
     );
   }
 
@@ -62,8 +74,10 @@ final class AppPreferences {
       other is AppPreferences &&
           themeMode == other.themeMode &&
           currency == other.currency &&
-          firstDayOfMonth == other.firstDayOfMonth;
+          firstDayOfMonth == other.firstDayOfMonth &&
+          defaultWalletId == other.defaultWalletId;
 
   @override
-  int get hashCode => Object.hash(themeMode, currency, firstDayOfMonth);
+  int get hashCode =>
+      Object.hash(themeMode, currency, firstDayOfMonth, defaultWalletId);
 }

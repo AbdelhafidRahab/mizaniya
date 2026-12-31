@@ -13,6 +13,7 @@ import 'package:mizaniya/core/theming/styles.dart';
 import 'package:mizaniya/core/widgets/empty_state.dart';
 import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
+import 'package:mizaniya/features/transactions/data/repos/template_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
 import 'package:mizaniya/features/wallets/data/repos/wallet_repository.dart';
 
@@ -25,12 +26,14 @@ class TransactionFormScreen extends StatefulWidget {
     required this.categoryRepository,
     required this.transactionRepository,
     required this.debtRepository,
+    required this.templateRepository,
   });
 
   final WalletRepository walletRepository;
   final CategoryRepository categoryRepository;
   final TransactionRepository transactionRepository;
   final DebtRepository debtRepository;
+  final TemplateRepository templateRepository;
 
   @override
   State<TransactionFormScreen> createState() => _TransactionFormScreenState();
@@ -45,6 +48,10 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   TransactionType _type = TransactionType.expense;
   List<Wallet> _wallets = const [];
   List<Category> _categories = const [];
+  List<TransactionTemplate> _templates = const [];
+  TransactionTemplate? _selectedTemplate;
+  int _quantity = 1;
+  bool _saveAsTemplate = false;
   bool _isLoading = true;
   bool _isSaving = false;
 
@@ -65,11 +72,13 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   Future<void> _loadData() async {
     final wallets = await widget.walletRepository.getActiveWallets();
     final categories = await widget.categoryRepository.getCategories();
+    final templates = await widget.templateRepository.getTemplates();
     if (!mounted) return;
 
     setState(() {
       _wallets = wallets;
       _categories = categories;
+      _templates = templates;
       _isLoading = false;
       if (wallets.isNotEmpty) {
         _walletId ??= wallets.first.id;
@@ -101,6 +110,68 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     if (!matching.any((c) => c.id == _categoryId)) {
       _categoryId = matching.first.id;
     }
+  }
+
+  void _applyTemplate(TransactionTemplate template) {
+    final currency = CurrencyConfig.byCode(template.currencyCode);
+    setState(() {
+      _selectedTemplate = template;
+      _quantity = 1;
+      _saveAsTemplate = false;
+      _type = TransactionType.fromDb(template.type);
+      _currency = currency;
+      if (template.walletId != null &&
+          _wallets.any((w) => w.id == template.walletId)) {
+        _walletId = template.walletId;
+      }
+      if (template.categoryId != null &&
+          _categories.any((c) => c.id == template.categoryId)) {
+        _categoryId = template.categoryId;
+      } else {
+        _syncDefaultCategory();
+      }
+      _syncTemplateAmountAndName();
+    });
+  }
+
+  void _updateQuantity(int nextQty) {
+    if (nextQty < 1 || nextQty > 999 || _selectedTemplate == null) return;
+    setState(() {
+      _quantity = nextQty;
+      _syncTemplateAmountAndName();
+    });
+  }
+
+  void _syncTemplateAmountAndName() {
+    final tpl = _selectedTemplate;
+    if (tpl == null) return;
+    final totalMinor = tpl.unitAmountMinor * _quantity;
+    _amountController.text = _plainDecimal(totalMinor, _currency);
+    _noteController.text = _quantity > 1 ? '${tpl.name} ×$_quantity' : tpl.name;
+  }
+
+  static String _plainDecimal(int minor, CurrencyConfig currency) {
+    final factor = currency.minorUnitsPerMajor;
+    if (currency.decimalDigits == 0) return minor.toString();
+    final whole = minor ~/ factor;
+    final frac = (minor % factor).toString().padLeft(
+      currency.decimalDigits,
+      '0',
+    );
+    return '$whole.$frac';
+  }
+
+  Future<void> _deleteTemplate(TransactionTemplate template) async {
+    await widget.templateRepository.deleteTemplate(template.id);
+    final refreshed = await widget.templateRepository.getTemplates();
+    if (!mounted) return;
+    setState(() {
+      _templates = refreshed;
+      if (_selectedTemplate?.id == template.id) {
+        _selectedTemplate = null;
+        _quantity = 1;
+      }
+    });
   }
 
   @override
@@ -376,6 +447,16 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           categoryId: _categoryId,
           note: _noteController.text.trim(),
         );
+        if (_saveAsTemplate) {
+          await widget.templateRepository.createTemplate(
+            name: _noteController.text.trim(),
+            type: _type,
+            currencyCode: _currency.code,
+            unitAmountMinor: amount.minorUnits,
+            walletId: walletId,
+            categoryId: _categoryId,
+          );
+        }
       }
 
       if (mounted) context.pop(true);
@@ -532,6 +613,80 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
             child: ListView(
               padding: const EdgeInsets.all(AppSpacing.md),
               children: [
+                if (_templates.isNotEmpty) ...[
+                  Text(
+                    'Quick Templates',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  SizedBox(
+                    height: 44,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _templates.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(width: AppSpacing.xs),
+                      itemBuilder: (context, index) {
+                        final tpl = _templates[index];
+                        final tplCur = CurrencyConfig.byCode(tpl.currencyCode);
+                        final isSelected = _selectedTemplate?.id == tpl.id;
+                        return InputChip(
+                          selected: isSelected,
+                          label: Text(
+                            '${tpl.name} • ${MoneyAmount(tpl.unitAmountMinor).format(currency: tplCur)}',
+                          ),
+                          onPressed: () => _applyTemplate(tpl),
+                          onDeleted: () => _deleteTemplate(tpl),
+                        );
+                      },
+                    ),
+                  ),
+                  if (_selectedTemplate != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.xs,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Quantity (${_selectedTemplate!.name})',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Decrease quantity',
+                              onPressed: _quantity > 1
+                                  ? () => _updateQuantity(_quantity - 1)
+                                  : null,
+                              icon: const Icon(Icons.remove_circle_outline),
+                            ),
+                            Text(
+                              '$_quantity',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: AppTheme.tabularFigures,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Increase quantity',
+                              onPressed: () => _updateQuantity(_quantity + 1),
+                              icon: const Icon(Icons.add_circle_outline),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 SegmentedButton<TransactionType>(
                   segments: const [
                     ButtonSegment(
@@ -777,6 +932,18 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                     return null;
                   },
                 ),
+                if (_type != TransactionType.transfer) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _saveAsTemplate,
+                    onChanged: (v) => setState(() => _saveAsTemplate = v),
+                    title: const Text('Save as Quick Template'),
+                    subtitle: const Text(
+                      'Reuse this item with a quantity multiplier next time.',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.xl),
                 FilledButton(
                   onPressed: _isSaving ? null : _submit,

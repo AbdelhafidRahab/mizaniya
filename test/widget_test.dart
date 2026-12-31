@@ -34,7 +34,13 @@ void main() {
 
     expect(find.text('Overview'), findsWidgets);
     expect(find.text('Total Balance'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
     expect(find.text('0.00 DA'), findsNWidgets(3));
+    await tester.scrollUntilVisible(
+      find.text('100% Local & Private'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('100% Local & Private'), findsOneWidget);
 
     // Unmount the widget tree and drain Drift's 0ms stream cleanup timer.
