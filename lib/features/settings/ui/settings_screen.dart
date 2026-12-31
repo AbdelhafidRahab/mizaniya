@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -28,23 +29,113 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static const MethodChannel _fileSaverChannel = MethodChannel(
+    'com.mizaniya.mizaniya/file_saver',
+  );
+
   bool _isBusy = false;
 
   bool get _isDesktop =>
       !kIsWeb && (Platform.isLinux || Platform.isMacOS || Platform.isWindows);
 
+  bool get _isAndroid => !kIsWeb && Platform.isAndroid;
+
+  Future<_ExportAction?> _chooseExportAction({
+    required String title,
+    required String formatLabel,
+  }) {
+    return showModalBottomSheet<_ExportAction>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
+        final colorScheme = Theme.of(sheetContext).colorScheme;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              0,
+              AppSpacing.md,
+              AppSpacing.md,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Choose whether to save the $formatLabel file directly on this device or share it with another app.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  leading: Icon(
+                    Icons.save_alt_rounded,
+                    color: colorScheme.primary,
+                  ),
+                  title: const Text('Save to device'),
+                  subtitle: Text(
+                    'Pick a folder and save the $formatLabel file locally.',
+                  ),
+                  onTap: () =>
+                      Navigator.of(sheetContext).pop(_ExportAction.save),
+                ),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  leading: Icon(
+                    Icons.share_rounded,
+                    color: colorScheme.primary,
+                  ),
+                  title: const Text('Share file'),
+                  subtitle: Text(
+                    'Send the $formatLabel file via messaging, email, or cloud apps.',
+                  ),
+                  onTap: () =>
+                      Navigator.of(sheetContext).pop(_ExportAction.share),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _exportCsv() async {
+    if (_isBusy) return;
+    final action = await _chooseExportAction(
+      title: 'Export Transactions (CSV)',
+      formatLabel: 'CSV',
+    );
+    if (action == null || !mounted) return;
+
     setState(() => _isBusy = true);
     try {
       final csv = await widget.backupService.exportTransactionsCsv();
       final fileName = 'mizaniya_transactions_${DateFormatters.todayIso()}.csv';
       await _saveOrShareTextFile(
+        action: action,
         content: csv,
         suggestedName: fileName,
         mimeType: 'text/csv',
         typeLabel: 'CSV',
         extensions: const ['csv'],
       );
+    } on MissingPluginException {
+      _showSnack('Please rebuild the app to enable saving directly to device.');
     } catch (e) {
       _showSnack('CSV export failed: $e');
     } finally {
@@ -53,17 +144,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _exportBackup() async {
+    if (_isBusy) return;
+    final action = await _chooseExportAction(
+      title: 'Export Full Backup (JSON)',
+      formatLabel: 'JSON',
+    );
+    if (action == null || !mounted) return;
+
     setState(() => _isBusy = true);
     try {
       final json = await widget.backupService.exportBackupJson();
       final fileName = 'mizaniya_backup_${DateFormatters.todayIso()}.json';
       await _saveOrShareTextFile(
+        action: action,
         content: json,
         suggestedName: fileName,
         mimeType: 'application/json',
         typeLabel: 'JSON',
         extensions: const ['json'],
       );
+    } on MissingPluginException {
+      _showSnack('Please rebuild the app to enable saving directly to device.');
     } catch (e) {
       _showSnack('Backup export failed: $e');
     } finally {
@@ -72,24 +173,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _saveOrShareTextFile({
+    required _ExportAction action,
     required String content,
     required String suggestedName,
     required String mimeType,
     required String typeLabel,
     required List<String> extensions,
   }) async {
-    if (_isDesktop) {
-      final location = await getSaveLocation(
-        suggestedName: suggestedName,
-        acceptedTypeGroups: [
-          XTypeGroup(label: typeLabel, extensions: extensions),
-        ],
-      );
-      if (location == null) return;
-      final file = File(location.path);
-      await file.writeAsString(content, encoding: utf8);
-      _showSnack('Saved to ${location.path}');
-      return;
+    if (action == _ExportAction.save) {
+      if (_isAndroid) {
+        final saved = await _fileSaverChannel.invokeMethod<bool>('saveFile', {
+          'fileName': suggestedName,
+          'mimeType': mimeType,
+          'content': content,
+        });
+        if (saved == true) _showSnack('$typeLabel saved to device.');
+        return;
+      }
+      if (_isDesktop) {
+        final location = await getSaveLocation(
+          suggestedName: suggestedName,
+          acceptedTypeGroups: [
+            XTypeGroup(label: typeLabel, extensions: extensions),
+          ],
+        );
+        if (location == null) return;
+        final file = File(location.path);
+        await file.writeAsString(content, encoding: utf8);
+        _showSnack('Saved to ${location.path}');
+        return;
+      }
     }
 
     final tmpDir = await getTemporaryDirectory();
@@ -287,7 +400,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           title: const Text(AppConstants.appName),
                           subtitle: const Text(AppConstants.appTagline),
                           trailing: Text(
-                            'v0.2.0',
+                            'v0.2.1',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                               fontWeight: FontWeight.w700,
@@ -306,6 +419,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
+
+enum _ExportAction { save, share }
 
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel({required this.title});
