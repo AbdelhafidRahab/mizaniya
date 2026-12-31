@@ -38,6 +38,19 @@ class AppPreferencesCubit extends Cubit<AppPreferences> {
     await _settings.setString(PreferenceKeys.firstDayOfMonth, day.toString());
   }
 
+  Future<void> setDefaultWalletId(int? walletId) async {
+    if (walletId == null) {
+      emit(state.copyWith(clearDefaultWallet: true));
+      await _settings.remove(PreferenceKeys.defaultWalletId);
+    } else {
+      emit(state.copyWith(defaultWalletId: walletId));
+      await _settings.setString(
+        PreferenceKeys.defaultWalletId,
+        walletId.toString(),
+      );
+    }
+  }
+
   @override
   Future<void> close() async {
     await _subscription?.cancel();

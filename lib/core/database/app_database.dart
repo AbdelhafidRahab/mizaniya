@@ -12,6 +12,7 @@ import 'package:mizaniya/core/database/tables/debts_table.dart';
 import 'package:mizaniya/core/database/tables/recurring_rules_table.dart';
 import 'package:mizaniya/core/database/tables/savings_goals_table.dart';
 import 'package:mizaniya/core/database/tables/settings_table.dart';
+import 'package:mizaniya/core/database/tables/transaction_templates_table.dart';
 import 'package:mizaniya/core/database/tables/transactions_table.dart';
 import 'package:mizaniya/core/database/tables/wallet_balances_table.dart';
 import 'package:mizaniya/core/database/tables/wallets_table.dart';
@@ -34,6 +35,7 @@ part 'app_database.g.dart';
     SavingsGoals,
     Debts,
     DebtPayments,
+    TransactionTemplates,
     AppSettings,
   ],
 )
@@ -47,7 +49,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -59,6 +61,9 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.addColumn(debts, debts.categoryId);
+      }
+      if (from < 3) {
+        await m.createTable(transactionTemplates);
       }
     },
     beforeOpen: (details) async {

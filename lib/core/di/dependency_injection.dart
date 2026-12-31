@@ -19,6 +19,7 @@ import 'package:mizaniya/features/recurring/data/services/recurring_engine.dart'
 import 'package:mizaniya/features/recurring/logic/cubit/recurring_cubit.dart';
 import 'package:mizaniya/features/settings/data/backup_service.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
+import 'package:mizaniya/features/transactions/data/repos/template_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
 import 'package:mizaniya/features/transactions/logic/cubit/transactions_cubit.dart';
 import 'package:mizaniya/features/wallets/data/repos/wallet_repository.dart';
@@ -55,6 +56,9 @@ Future<void> setupDependencyInjection({
   getIt.registerLazySingleton<TransactionRepository>(
     () => TransactionRepository(getIt<AppDatabase>()),
   );
+  getIt.registerLazySingleton<TemplateRepository>(
+    () => TemplateRepository(getIt<AppDatabase>()),
+  );
   getIt.registerLazySingleton<BudgetRepository>(
     () => BudgetRepository(getIt<AppDatabase>()),
   );
@@ -88,6 +92,8 @@ Future<void> setupDependencyInjection({
       getIt<TransactionRepository>(),
       getIt<CategoryRepository>(),
       getIt<BudgetRepository>(),
+      getIt<DebtRepository>(),
+      getIt<SettingsRepository>(),
     ),
   );
   getIt.registerFactory<BudgetsCubit>(

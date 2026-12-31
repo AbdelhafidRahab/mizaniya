@@ -97,6 +97,9 @@ class BackupService {
       'debtPayments': (await _db.select(_db.debtPayments).get())
           .map((p) => p.toJson())
           .toList(growable: false),
+      'transactionTemplates': (await _db.select(_db.transactionTemplates).get())
+          .map((t) => t.toJson())
+          .toList(growable: false),
       'appSettings': (await _db.select(_db.appSettings).get())
           .map((s) => s.toJson())
           .toList(growable: false),
@@ -158,6 +161,11 @@ class BackupService {
       'debtPayments',
       DebtPayment.fromJson,
     );
+    final transactionTemplates = _parseList(
+      decoded,
+      'transactionTemplates',
+      TransactionTemplate.fromJson,
+    );
     final appSettings = _parseList(decoded, 'appSettings', AppSetting.fromJson);
 
     // Order wallets so root wallets are inserted before linked cards (FK safe).
@@ -173,6 +181,7 @@ class BackupService {
       await _db.delete(_db.savingsGoals).go();
       await _db.delete(_db.budgets).go();
       await _db.delete(_db.transactions).go();
+      await _db.delete(_db.transactionTemplates).go();
       await _db.delete(_db.recurringRules).go();
       await _db.delete(_db.walletBalances).go();
       // Delete linked cards before root wallets.
@@ -210,6 +219,9 @@ class BackupService {
       }
       for (final p in debtPayments) {
         await _db.into(_db.debtPayments).insert(p.toCompanion(false));
+      }
+      for (final t in transactionTemplates) {
+        await _db.into(_db.transactionTemplates).insert(t.toCompanion(false));
       }
       for (final s in appSettings) {
         await _db.into(_db.appSettings).insert(s.toCompanion(false));

@@ -261,6 +261,11 @@ void main() {
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.text('1 Budget Alert'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('1 Budget Alert'), findsOneWidget);
       expect(find.textContaining('Groceries (85%)'), findsOneWidget);
 

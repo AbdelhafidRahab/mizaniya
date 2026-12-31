@@ -12,6 +12,7 @@ import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
 import 'package:mizaniya/features/goals/data/repos/goal_repository.dart';
 import 'package:mizaniya/features/recurring/data/repos/recurring_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/category_repository.dart';
+import 'package:mizaniya/features/transactions/data/repos/template_repository.dart';
 import 'package:mizaniya/features/transactions/data/repos/transaction_repository.dart';
 import 'package:mizaniya/features/wallets/data/repos/wallet_repository.dart';
 
@@ -360,5 +361,33 @@ void main() {
     final savedDebt = (await debts.watchDebts().first).single;
     expect(savedDebt.categoryId, groceries.id);
     expect(savedDebt.note, 'Big market run');
+  });
+
+  test('persists quick transaction templates and default wallet preference', () async {
+    final templates = TemplateRepository(db);
+    final walletId = await wallets.createWallet(
+      name: 'CCP',
+      type: WalletType.bank,
+      defaultCurrencyCode: 'DZD',
+      initialBalances: {'DZD': 1000000},
+    );
+    final tplId = await templates.createTemplate(
+      name: 'Espresso',
+      type: TransactionType.expense,
+      currencyCode: 'DZD',
+      unitAmountMinor: 10000, // 100.00 DA
+      walletId: walletId,
+    );
+
+    final list = await templates.getTemplates();
+    expect(list.single.id, tplId);
+    expect(list.single.unitAmountMinor * 3, 30000);
+
+    await settings.setString(PreferenceKeys.defaultWalletId, '$walletId');
+    final prefs = AppPreferences.fromMap(await settings.getAll());
+    expect(prefs.defaultWalletId, walletId);
+
+    await templates.deleteTemplate(tplId);
+    expect(await templates.getTemplates(), isEmpty);
   });
 }

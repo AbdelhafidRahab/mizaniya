@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mizaniya/core/database/app_database.dart';
 import 'package:mizaniya/core/database/domain_enums.dart';
+import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.dart';
 import 'package:mizaniya/core/helpers/constants.dart';
 import 'package:mizaniya/core/helpers/finance_icons.dart';
 import 'package:mizaniya/core/money/currency_config.dart';
@@ -23,8 +24,19 @@ class WalletsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final defaultWalletId = context.select(
+      (AppPreferencesCubit c) => c.state.defaultWalletId,
+    );
+
     return BlocBuilder<WalletsCubit, WalletsState>(
       builder: (context, state) {
+        final effectiveDefaultId = state.wallets.length == 1
+            ? state.wallets.first.wallet.id
+            : defaultWalletId;
+        final hasValidDefault =
+            effectiveDefaultId != null &&
+            state.wallets.any((w) => w.wallet.id == effectiveDefaultId);
+        final showDefaultHint = state.wallets.length > 1 && !hasValidDefault;
         return Scaffold(
           appBar: AppBar(
             title: const Text('Wallets & Cards'),
@@ -71,13 +83,34 @@ class WalletsScreen extends StatelessWidget {
                       ),
                       children: [
                         _TotalBalancesCard(totals: state.totalsByCurrency),
+                        if (showDefaultHint) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          Card(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primaryContainer.withValues(alpha: 0.45),
+                            child: const ListTile(
+                              leading: Icon(Icons.star_outline_rounded),
+                              title: Text('Choose a default wallet'),
+                              subtitle: Text(
+                                'Open any wallet menu (⋮) and tap "Set as default" to show it automatically on Overview.',
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: AppSpacing.lg),
                         for (final item in state.wallets) ...[
                           _WalletCard(
                             item: item,
+                            isDefault:
+                                hasValidDefault &&
+                                item.wallet.id == effectiveDefaultId,
                             parentName: item.wallet.linkedWalletId != null
                                 ? state.nameForId(item.wallet.linkedWalletId!)
                                 : null,
+                            onSetDefault: () => context
+                                .read<AppPreferencesCubit>()
+                                .setDefaultWalletId(item.wallet.id),
                             onEdit: () => context.push(
                               AppRoutes.editWalletPath(item.wallet.id),
                             ),
@@ -442,7 +475,9 @@ class _TotalBalancesCard extends StatelessWidget {
 class _WalletCard extends StatelessWidget {
   const _WalletCard({
     required this.item,
+    required this.isDefault,
     required this.parentName,
+    required this.onSetDefault,
     required this.onEdit,
     required this.onAddCurrency,
     required this.onArchive,
@@ -450,7 +485,9 @@ class _WalletCard extends StatelessWidget {
   });
 
   final WalletWithBalances item;
+  final bool isDefault;
   final String? parentName;
+  final VoidCallback onSetDefault;
   final VoidCallback onEdit;
   final VoidCallback? onAddCurrency;
   final VoidCallback onArchive;
@@ -506,6 +543,26 @@ class _WalletCard extends StatelessWidget {
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
+                          if (isDefault)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.amber.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                              ),
+                              child: Text(
+                                'Default',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.amber,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           if (parentName != null)
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -533,12 +590,18 @@ class _WalletCard extends StatelessWidget {
                 ),
                 PopupMenuButton<String>(
                   onSelected: (value) {
+                    if (value == 'default') onSetDefault();
                     if (value == 'edit') onEdit();
                     if (value == 'currency') onAddCurrency?.call();
                     if (value == 'archive') onArchive();
                     if (value == 'delete') onDelete();
                   },
                   itemBuilder: (context) => [
+                    if (!isDefault)
+                      const PopupMenuItem(
+                        value: 'default',
+                        child: Text('Set as default'),
+                      ),
                     const PopupMenuItem(
                       value: 'edit',
                       child: Text('Edit wallet'),
