@@ -66,13 +66,15 @@ class DebtsTab extends StatelessWidget {
               ),
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: _DebtSummaryCard(
                         label: 'Owed to Me',
-                        text: hideBalances
-                            ? '•••••'
-                            : _formatMap(
+                        icon: Icons.arrow_downward_rounded,
+                        lines: hideBalances
+                            ? const ['*****']
+                            : _formatLines(
                                 state.owedToMeByCurrency,
                                 defaultCurrency,
                               ),
@@ -83,9 +85,13 @@ class DebtsTab extends StatelessWidget {
                     Expanded(
                       child: _DebtSummaryCard(
                         label: 'I Owe',
-                        text: hideBalances
-                            ? '•••••'
-                            : _formatMap(state.iOweByCurrency, defaultCurrency),
+                        icon: Icons.arrow_upward_rounded,
+                        lines: hideBalances
+                            ? const ['*****']
+                            : _formatLines(
+                                state.iOweByCurrency,
+                                defaultCurrency,
+                              ),
                         accent: isDark
                             ? AppColors.expenseDark
                             : AppColors.expense,
@@ -155,14 +161,14 @@ class DebtsTab extends StatelessWidget {
     );
   }
 
-  static String _formatMap(
+  static List<String> _formatLines(
     Map<String, MoneyAmount> map,
     CurrencyConfig fallback,
   ) {
-    if (map.isEmpty) return MoneyAmount.zero.format(currency: fallback);
+    if (map.isEmpty) return [MoneyAmount.zero.format(currency: fallback)];
     return map.entries
         .map((e) => e.value.format(currency: CurrencyConfig.byCode(e.key)))
-        .join(' · ');
+        .toList(growable: false);
   }
 
   static String _labelForFilter(DebtFilter filter) => switch (filter) {
@@ -382,40 +388,71 @@ class DebtsTab extends StatelessWidget {
 class _DebtSummaryCard extends StatelessWidget {
   const _DebtSummaryCard({
     required this.label,
-    required this.text,
+    required this.icon,
+    required this.lines,
     required this.accent,
   });
 
   final String label;
-  final String text;
+  final IconData icon;
+  final List<String> lines;
   final Color accent;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        side: BorderSide(color: accent.withValues(alpha: 0.28)),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: accent,
-                fontWeight: FontWeight.w700,
-              ),
+            Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                  ),
+                  child: Icon(icon, size: 16, color: accent),
+                ),
+                const SizedBox(width: AppSpacing.xs + 2),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                fontFeatures: AppTheme.tabularFigures,
+            const SizedBox(height: AppSpacing.sm + 2),
+            for (var i = 0; i < lines.length; i++) ...[
+              Text(
+                lines[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    (i == 0
+                            ? theme.textTheme.titleMedium
+                            : theme.textTheme.titleSmall)
+                        ?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
               ),
-            ),
+              if (i < lines.length - 1) const SizedBox(height: 2),
+            ],
           ],
         ),
       ),
@@ -609,7 +646,7 @@ class _DebtCard extends StatelessWidget {
                 children: [
                   Text(
                     hideBalances
-                        ? 'Paid ••••• of •••••'
+                        ? 'Paid ***** of *****'
                         : 'Paid ${paid.format(currency: currency)} of ${principal.format(currency: currency)}',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
@@ -621,7 +658,7 @@ class _DebtCard extends StatelessWidget {
                     debt.isSettled
                         ? 'Settled'
                         : (hideBalances
-                              ? '••••• left'
+                              ? '***** left'
                               : '${remaining.format(currency: currency)} left'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: accent,

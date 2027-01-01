@@ -1,7 +1,7 @@
 name: mizaniya
 description: "Mizaniya — master your money, completely offline, free, and open source."
 publish_to: 'none'
-version: 0.4.0+5
+version: 0.5.0+6
 
 environment:
   sdk: ^3.12.2
@@ -29,6 +29,9 @@ dependencies:
   # Offline export & backup
   file_selector: ^1.0.3
   share_plus: ^10.1.4
+  # Offline App Lock (salted SHA-256 PIN hashing + device biometrics)
+  crypto: ^3.0.6
+  local_auth: ^2.3.0
 
 dev_dependencies:
   flutter_test:

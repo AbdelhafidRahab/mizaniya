@@ -6,6 +6,8 @@ import 'package:mizaniya/core/global_fuctionality/data/repos/settings_repository
 import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.dart';
 import 'package:mizaniya/core/routing/app_router.dart';
 import 'package:mizaniya/core/routing/routes.dart';
+import 'package:mizaniya/core/security/app_lock_cubit.dart';
+import 'package:mizaniya/core/security/app_lock_service.dart';
 import 'package:mizaniya/features/analytics/logic/cubit/analytics_cubit.dart';
 import 'package:mizaniya/features/budgets/data/repos/budget_repository.dart';
 import 'package:mizaniya/features/budgets/logic/cubit/budgets_cubit.dart';
@@ -84,10 +86,21 @@ Future<void> setupDependencyInjection({
   getIt.registerLazySingleton<BackupService>(
     () => BackupService(getIt<AppDatabase>()),
   );
+  getIt.registerLazySingleton<AppLockService>(
+    () => database != null
+        ? AppLockService(
+            store: MemoryAppLockStore(),
+            enablePlatformChannels: false,
+          )
+        : AppLockService(),
+  );
 
   // ── Cubits ──────────────────────────────────────────────────────────
   getIt.registerFactory<AppPreferencesCubit>(
     () => AppPreferencesCubit(getIt<SettingsRepository>()),
+  );
+  getIt.registerFactory<AppLockCubit>(
+    () => AppLockCubit(getIt<AppLockService>()),
   );
   getIt.registerFactory<DashboardCubit>(
     () => DashboardCubit(

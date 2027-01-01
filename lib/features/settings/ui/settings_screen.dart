@@ -15,6 +15,9 @@ import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.da
 import 'package:mizaniya/core/helpers/constants.dart';
 import 'package:mizaniya/core/helpers/date_formatters.dart';
 import 'package:mizaniya/core/money/currency_config.dart';
+import 'package:mizaniya/core/security/app_lock_config.dart';
+import 'package:mizaniya/core/security/app_lock_cubit.dart';
+import 'package:mizaniya/core/security/ui/pin_setup_sheet.dart';
 import 'package:mizaniya/core/theming/styles.dart';
 import 'package:mizaniya/features/settings/data/backup_service.dart';
 
@@ -258,6 +261,68 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _toggleAppLock(bool enable) async {
+    final lockCubit = context.read<AppLockCubit>();
+    if (enable) {
+      final setup = await showModalBottomSheet<PinSetupResult>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => PinSetupSheet.setup(),
+      );
+      if (setup == null || !mounted) return;
+      await lockCubit.enableLock(pin: setup.pin, pinLength: setup.pinLength);
+      _showSnack('App Lock enabled (${setup.pinLength}-digit PIN).');
+    } else {
+      final verifiedPin = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => PinSetupSheet.verify(
+          title: 'Disable App Lock',
+          pinLength: lockCubit.state.config.pinLength,
+          verifyCallback: lockCubit.verifyPin,
+        ),
+      );
+      if (verifiedPin == null || !mounted) return;
+      final ok = await lockCubit.disableLock(verifiedPin);
+      if (ok) _showSnack('App Lock disabled.');
+    }
+  }
+
+  Future<void> _changePin() async {
+    final lockCubit = context.read<AppLockCubit>();
+    final currentPin = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => PinSetupSheet.verify(
+        title: 'Verify Current PIN',
+        pinLength: lockCubit.state.config.pinLength,
+        verifyCallback: lockCubit.verifyPin,
+      ),
+    );
+    if (currentPin == null || !mounted) return;
+
+    final nextPin = await showModalBottomSheet<PinSetupResult>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => PinSetupSheet.setup(
+        title: 'New App Lock PIN',
+        initialPinLength: lockCubit.state.config.pinLength,
+      ),
+    );
+    if (nextPin == null || !mounted) return;
+
+    final ok = await lockCubit.changePin(
+      currentPin: currentPin,
+      newPin: nextPin.pin,
+      newPinLength: nextPin.pinLength,
+    );
+    if (ok) _showSnack('PIN updated successfully.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -348,6 +413,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
+                  const _SectionLabel(title: 'Security & App Lock'),
+                  BlocBuilder<AppLockCubit, AppLockState>(
+                    builder: (context, lockState) {
+                      final lockCubit = context.read<AppLockCubit>();
+                      final cfg = lockState.config;
+                      return Card(
+                        child: Column(
+                          children: [
+                            SwitchListTile(
+                              secondary: const Icon(Icons.lock_outline_rounded),
+                              title: const Text('App Lock (PIN)'),
+                              subtitle: Text(
+                                cfg.enabled
+                                    ? '${cfg.pinLength}-digit PIN active • hides recent-apps preview'
+                                    : 'Protect your financial data with a 4 or 6-digit PIN.',
+                              ),
+                              value: cfg.enabled,
+                              onChanged: _toggleAppLock,
+                            ),
+                            if (cfg.enabled) ...[
+                              const Divider(height: 1),
+                              ListTile(
+                                leading: const Icon(Icons.password_rounded),
+                                title: const Text('Change PIN'),
+                                subtitle: const Text(
+                                  'Verify current PIN and choose a new 4 or 6-digit PIN.',
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                ),
+                                onTap: _changePin,
+                              ),
+                              if (lockState.biometricsAvailable) ...[
+                                const Divider(height: 1),
+                                SwitchListTile(
+                                  secondary: const Icon(
+                                    Icons.fingerprint_rounded,
+                                  ),
+                                  title: const Text('Biometric Unlock'),
+                                  subtitle: const Text(
+                                    'Unlock with fingerprint or Face ID (PIN fallback).',
+                                  ),
+                                  value: cfg.biometricEnabled,
+                                  onChanged: lockCubit.setBiometricEnabled,
+                                ),
+                              ],
+                              const Divider(height: 1),
+                              ListTile(
+                                leading: const Icon(Icons.timer_outlined),
+                                title: const Text('Auto-Lock Timeout'),
+                                subtitle: const Text(
+                                  'Lock after moving Mizaniya to the background.',
+                                ),
+                                trailing: DropdownButton<int>(
+                                  value: cfg.timeoutSeconds,
+                                  underline: const SizedBox.shrink(),
+                                  items: [
+                                    for (final sec in AppLockTimeouts.all)
+                                      DropdownMenuItem(
+                                        value: sec,
+                                        child: Text(AppLockTimeouts.label(sec)),
+                                      ),
+                                  ],
+                                  onChanged: (sec) {
+                                    if (sec != null) {
+                                      lockCubit.setTimeoutSeconds(sec);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
                   const _SectionLabel(title: 'Offline Data & Backup'),
                   Card(
                     child: Column(
@@ -400,7 +542,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           title: const Text(AppConstants.appName),
                           subtitle: const Text(AppConstants.appTagline),
                           trailing: Text(
-                            'v0.4.0',
+                            'v0.5.0',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                               fontWeight: FontWeight.w700,

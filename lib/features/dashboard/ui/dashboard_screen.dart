@@ -67,11 +67,11 @@ class DashboardScreen extends StatelessWidget {
                 !state.hasManualWalletSelection;
 
             final hideBalances = prefs.hideBalances;
-            const mask = '•••••';
+            const mask = '*****';
 
             return Scaffold(
               appBar: PreferredSize(
-                preferredSize: const Size.fromHeight(kToolbarHeight + 40),
+                preferredSize: const Size.fromHeight(kToolbarHeight + 58),
                 child: Material(
                   color:
                       theme.appBarTheme.backgroundColor ??
@@ -393,8 +393,11 @@ class _GlobalTotalsBar extends StatelessWidget {
     final debtColor = isDark ? AppColors.expenseDark : AppColors.expense;
 
     return Container(
-      height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      height: 58,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: 6,
+      ),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
         border: Border(
@@ -431,49 +434,54 @@ class _GlobalTotalsBar extends StatelessWidget {
             ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Text(
-              hideBalances
-                  ? 'Total: •••••'
-                  : 'Total: ${totalBalance.format(currency: activeCurrency)}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                fontFeatures: AppTheme.tabularFigures,
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          InkWell(
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-            onTap: onTapDebt,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Text(
-                hideBalances
-                    ? 'Debt: •••••'
-                    : 'Debt: ${totalDebt.format(currency: activeCurrency)}',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: totalDebt.isPositive
-                      ? debtColor
-                      : colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: AppTheme.tabularFigures,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hideBalances
+                      ? 'Total: *****'
+                      : 'Total: ${totalBalance.format(currency: activeCurrency)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: AppTheme.tabularFigures,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 2),
+                InkWell(
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
+                  onTap: onTapDebt,
+                  child: Text(
+                    hideBalances
+                        ? 'Debt: *****'
+                        : 'Debt: ${totalDebt.format(currency: activeCurrency)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: totalDebt.isPositive
+                          ? debtColor
+                          : colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: AppTheme.tabularFigures,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           IconButton(
             tooltip: hideBalances ? 'Show amounts' : 'Hide amounts',
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             onPressed: onToggleHide,
             icon: Icon(
               hideBalances
                   ? Icons.visibility_off_outlined
                   : Icons.visibility_outlined,
-              size: 18,
+              size: 20,
               color: colorScheme.onSurfaceVariant,
             ),
           ),
@@ -547,7 +555,7 @@ class _WalletBalanceCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             Text(
               hideBalances
-                  ? '••••••'
+                  ? '*****'
                   : balance.format(currency: activeCurrency),
               style: theme.textTheme.headlineLarge?.copyWith(
                 fontWeight: FontWeight.w800,

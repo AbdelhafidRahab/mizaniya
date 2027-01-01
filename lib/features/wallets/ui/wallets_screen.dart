@@ -42,16 +42,6 @@ class WalletsScreen extends StatelessWidget {
             title: const Text('Wallets & Cards'),
             actions: [
               IconButton(
-                tooltip: hideBalances ? 'Show balances' : 'Hide balances',
-                onPressed: () =>
-                    context.read<AppPreferencesCubit>().toggleHideBalances(),
-                icon: Icon(
-                  hideBalances
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                ),
-              ),
-              IconButton(
                 tooltip: 'Archived Wallets',
                 onPressed: () => _showArchivedSheet(context),
                 icon: const Icon(Icons.inventory_2_outlined),
@@ -471,7 +461,7 @@ class _TotalBalancesCard extends StatelessWidget {
                         const SizedBox(width: AppSpacing.sm),
                         Text(
                           hideBalances
-                              ? '••••••'
+                              ? '*****'
                               : entry.value.format(currency: currency),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
@@ -666,7 +656,7 @@ class _WalletCard extends StatelessWidget {
                     ),
                     child: Text(
                       hideBalances
-                          ? '•••••• ${entry.key}'
+                          ? '***** ${entry.key}'
                           : entry.value.format(
                               currency: CurrencyConfig.byCode(entry.key),
                             ),
