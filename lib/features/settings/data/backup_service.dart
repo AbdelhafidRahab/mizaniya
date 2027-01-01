@@ -155,7 +155,11 @@ class BackupService {
       'savingsGoals',
       SavingsGoal.fromJson,
     );
-    final debts = _parseList(decoded, 'debts', Debt.fromJson);
+    final debts = _parseList(
+      decoded,
+      'debts',
+      (map) => Debt.fromJson({'autoPay': false, ...map}),
+    );
     final debtPayments = _parseList(
       decoded,
       'debtPayments',

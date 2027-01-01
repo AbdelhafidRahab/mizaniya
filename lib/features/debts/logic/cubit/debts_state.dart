@@ -15,6 +15,7 @@ final class DebtsState {
   const DebtsState({
     this.isLoading = true,
     this.allDebts = const [],
+    this.wallets = const [],
     this.categoryNamesById = const {},
     this.filter = DebtFilter.open,
     this.errorMessage,
@@ -22,9 +23,18 @@ final class DebtsState {
 
   final bool isLoading;
   final List<Debt> allDebts;
+  final List<Wallet> wallets;
   final Map<int, String> categoryNamesById;
   final DebtFilter filter;
   final String? errorMessage;
+
+  String? walletNameForId(int? id) {
+    if (id == null) return null;
+    for (final w in wallets) {
+      if (w.id == id) return w.name;
+    }
+    return null;
+  }
 
   List<Debt> get filteredDebts {
     return allDebts
@@ -64,6 +74,7 @@ final class DebtsState {
   DebtsState copyWith({
     bool? isLoading,
     List<Debt>? allDebts,
+    List<Wallet>? wallets,
     Map<int, String>? categoryNamesById,
     DebtFilter? filter,
     String? errorMessage,
@@ -72,6 +83,7 @@ final class DebtsState {
     return DebtsState(
       isLoading: isLoading ?? this.isLoading,
       allDebts: allDebts ?? this.allDebts,
+      wallets: wallets ?? this.wallets,
       categoryNamesById: categoryNamesById ?? this.categoryNamesById,
       filter: filter ?? this.filter,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),

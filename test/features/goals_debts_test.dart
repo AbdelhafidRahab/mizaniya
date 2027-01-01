@@ -124,11 +124,11 @@ void main() {
       expect(find.text('5,000.00 DA'), findsOneWidget);
       expect(find.text('100.00 €'), findsOneWidget);
 
-      // Tap Pay on first debt (prefilled with full remaining amount) -> settles.
+      // Tap Pay on first debt -> opens DebtPaymentSheet -> settle full.
       await tester.tap(find.text('Pay').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
-      await tester.tap(find.text('Record'));
+      await tester.tap(find.textContaining('Settle Full'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 

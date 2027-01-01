@@ -5,6 +5,13 @@ All notable changes to **Mizaniya** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2027-01-01
+
+### Added
+- **Wallet-Linked Debts & Auto-Pay (Schema v4):** When creating a debt (`I owe` or `Owed to me`), optionally record the initial amount directly into/from a wallet (with non-negative balance protection), link a repayment wallet for manual or automatic settlement on the due date, and view full repayment history per debt.
+- **Redesigned Debt Repayment Sheet:** Full vs. Partial payment mode toggle, `25%` / `50%` / `75%` quick-pick chips, wallet toggle, date picker, and note.
+- **Overview Top Global Total Strip:** Moved the global totals bar above the Overview AppBar and relabeled it `Total:` (separate from `Debt:`) to clearly distinguish global net balance from the currently selected wallet.
+
 ## [0.2.1] - 2027-01-01
 
 ### Added

@@ -69,7 +69,10 @@ Future<void> setupDependencyInjection({
     () => GoalRepository(getIt<AppDatabase>()),
   );
   getIt.registerLazySingleton<DebtRepository>(
-    () => DebtRepository(getIt<AppDatabase>()),
+    () => DebtRepository(
+      getIt<AppDatabase>(),
+      getIt<TransactionRepository>(),
+    ),
   );
   getIt.registerLazySingleton<RecurringEngine>(
     () => RecurringEngine(
@@ -125,7 +128,11 @@ Future<void> setupDependencyInjection({
     () => GoalsCubit(getIt<GoalRepository>()),
   );
   getIt.registerFactory<DebtsCubit>(
-    () => DebtsCubit(getIt<DebtRepository>(), getIt<CategoryRepository>()),
+    () => DebtsCubit(
+      getIt<DebtRepository>(),
+      getIt<CategoryRepository>(),
+      getIt<WalletRepository>(),
+    ),
   );
   getIt.registerFactoryParam<AnalyticsCubit, String, void>(
     (defaultCurrencyCode, _) => AnalyticsCubit(
@@ -144,7 +151,8 @@ Future<void> setupDependencyInjection({
 Future<void> processRecurringOnStartup() async {
   try {
     await getIt<RecurringEngine>().processDueAutoPostRules();
+    await getIt<DebtRepository>().processDueAutoPayDebts();
   } catch (_) {
-    // Never disrupt startup if recurring catch-up fails.
+    // Never disrupt startup if recurring or debt auto-pay catch-up fails.
   }
 }

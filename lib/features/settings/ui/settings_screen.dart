@@ -400,7 +400,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           title: const Text(AppConstants.appName),
                           subtitle: const Text(AppConstants.appTagline),
                           trailing: Text(
-                            'v0.2.1',
+                            'v0.3.0',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                               fontWeight: FontWeight.w700,
