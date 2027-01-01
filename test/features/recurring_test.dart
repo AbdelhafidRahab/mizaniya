@@ -203,6 +203,8 @@ void main() {
 
     await tester.tap(find.text('Post'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Post Now'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Due for Confirmation'), findsNothing);
     final bal = await walletRepo.getWalletBalances(walletId);

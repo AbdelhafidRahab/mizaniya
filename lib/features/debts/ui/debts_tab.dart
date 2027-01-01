@@ -24,7 +24,9 @@ class DebtsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final defaultCurrency = context.watch<AppPreferencesCubit>().state.currency;
+    final prefs = context.watch<AppPreferencesCubit>().state;
+    final defaultCurrency = prefs.currency;
+    final hideBalances = prefs.hideBalances;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return BlocBuilder<DebtsCubit, DebtsState>(
@@ -68,10 +70,12 @@ class DebtsTab extends StatelessWidget {
                     Expanded(
                       child: _DebtSummaryCard(
                         label: 'Owed to Me',
-                        text: _formatMap(
-                          state.owedToMeByCurrency,
-                          defaultCurrency,
-                        ),
+                        text: hideBalances
+                            ? '•••••'
+                            : _formatMap(
+                                state.owedToMeByCurrency,
+                                defaultCurrency,
+                              ),
                         accent: AppColors.income,
                       ),
                     ),
@@ -79,7 +83,9 @@ class DebtsTab extends StatelessWidget {
                     Expanded(
                       child: _DebtSummaryCard(
                         label: 'I Owe',
-                        text: _formatMap(state.iOweByCurrency, defaultCurrency),
+                        text: hideBalances
+                            ? '•••••'
+                            : _formatMap(state.iOweByCurrency, defaultCurrency),
                         accent: isDark
                             ? AppColors.expenseDark
                             : AppColors.expense,
@@ -119,6 +125,7 @@ class DebtsTab extends StatelessWidget {
                   for (final debt in filtered) ...[
                     _DebtCard(
                       debt: debt,
+                      hideBalances: hideBalances,
                       categoryName: debt.categoryId != null
                           ? state.categoryNamesById[debt.categoryId]
                           : null,
@@ -131,8 +138,12 @@ class DebtsTab extends StatelessWidget {
                         debt,
                         state.wallets,
                       ),
-                      onDelete: () =>
-                          context.read<DebtsCubit>().deleteDebt(debt.id),
+                      onEdit: () => _openEditDebtSheet(
+                        context,
+                        debt,
+                        state.wallets,
+                      ),
+                      onDelete: () => _confirmDeleteDebt(context, debt),
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
@@ -194,6 +205,65 @@ class DebtsTab extends StatelessWidget {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> _openEditDebtSheet(
+    BuildContext context,
+    Debt debt,
+    List<Wallet> wallets,
+  ) async {
+    final cubit = context.read<DebtsCubit>();
+    final defaultCurrency = context.read<AppPreferencesCubit>().state.currency;
+
+    final result = await showModalBottomSheet<DebtFormResult>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => DebtFormSheet(
+        defaultCurrency: defaultCurrency,
+        wallets: wallets,
+        existingDebt: debt,
+      ),
+    );
+    if (result == null) return;
+
+    await cubit.updateDebt(
+      id: debt.id,
+      personName: result.personName,
+      direction: result.direction,
+      currencyCode: result.currencyCode,
+      principalMinor: result.principalMinor,
+      repaymentWalletId: result.repaymentWalletId,
+      autoPay: result.autoPay,
+      dueDate: result.dueDate,
+      note: result.note,
+    );
+  }
+
+  Future<void> _confirmDeleteDebt(BuildContext context, Debt debt) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete debt with ${debt.personName}?'),
+        content: const Text(
+          'This removes the debt record and its payment log. Any past transactions already recorded in your wallets will remain untouched.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      await context.read<DebtsCubit>().deleteDebt(debt.id);
     }
   }
 
@@ -356,18 +426,22 @@ class _DebtSummaryCard extends StatelessWidget {
 class _DebtCard extends StatelessWidget {
   const _DebtCard({
     required this.debt,
+    required this.hideBalances,
     this.categoryName,
     this.repaymentWalletName,
     required this.onTapHistory,
     required this.onRecordPayment,
+    required this.onEdit,
     required this.onDelete,
   });
 
   final Debt debt;
+  final bool hideBalances;
   final String? categoryName;
   final String? repaymentWalletName;
   final VoidCallback onTapHistory;
   final VoidCallback onRecordPayment;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
@@ -496,14 +570,26 @@ class _DebtCard extends StatelessWidget {
                       onPressed: onRecordPayment,
                       child: const Text('Pay'),
                     ),
-                  IconButton(
-                    tooltip: 'Delete',
-                    onPressed: onDelete,
-                    icon: Icon(
-                      Icons.delete_outline_rounded,
-                      size: 18,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                  PopupMenuButton<String>(
+                    onSelected: (action) {
+                      if (action == 'edit') onEdit();
+                      if (action == 'history') onTapHistory();
+                      if (action == 'delete') onDelete();
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Edit debt')),
+                      PopupMenuItem(
+                        value: 'history',
+                        child: Text('Payment history'),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text(
+                          'Delete debt',
+                          style: TextStyle(color: AppColors.error),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -522,7 +608,9 @@ class _DebtCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Paid ${paid.format(currency: currency)} of ${principal.format(currency: currency)}',
+                    hideBalances
+                        ? 'Paid ••••• of •••••'
+                        : 'Paid ${paid.format(currency: currency)} of ${principal.format(currency: currency)}',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.w600,
@@ -532,7 +620,9 @@ class _DebtCard extends StatelessWidget {
                   Text(
                     debt.isSettled
                         ? 'Settled'
-                        : '${remaining.format(currency: currency)} left',
+                        : (hideBalances
+                              ? '••••• left'
+                              : '${remaining.format(currency: currency)} left'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: accent,
                       fontWeight: FontWeight.w700,

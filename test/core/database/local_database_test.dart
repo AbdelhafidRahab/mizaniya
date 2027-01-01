@@ -469,4 +469,88 @@ void main() {
       );
     },
   );
+
+  test(
+    'keeps Other Expense last, edits/deletes categories safely, and updates debt status',
+    () async {
+      // Adding a new custom expense category still keeps "Other Expense" last.
+      final customCatId = await categories.createCategory(
+        name: 'Coffee',
+        kind: CategoryKind.expense,
+        iconKey: 'local_cafe',
+        colorHex: '#D97706',
+      );
+      final expenseCats = await categories.getCategories(
+        kind: CategoryKind.expense,
+      );
+      expect(expenseCats.last.name, 'Other Expense');
+
+      // Update category name & icon.
+      await categories.updateCategory(
+        id: customCatId,
+        name: 'Specialty Coffee',
+        iconKey: 'coffee',
+        colorHex: '#059669',
+      );
+      final updatedCat = (await categories.getCategories(
+        kind: CategoryKind.expense,
+      )).firstWhere((c) => c.id == customCatId);
+      expect(updatedCat.name, 'Specialty Coffee');
+
+      // Deleting a category referenced by a transaction unlinks cleanly.
+      final walletId = await wallets.createWallet(
+        name: 'Cash',
+        type: WalletType.cash,
+        defaultCurrencyCode: 'DZD',
+        initialBalances: {'DZD': 500000},
+      );
+      await transactions.recordIncomeOrExpense(
+        type: TransactionType.expense,
+        walletId: walletId,
+        currencyCode: 'DZD',
+        amountMinor: 10000,
+        occurredOn: '2026-12-20',
+        categoryId: customCatId,
+        note: 'Espresso',
+      );
+      await categories.deleteCategory(customCatId);
+      final txList = await transactions.getTransactionsForMonth('2026-12');
+      expect(txList.single.categoryId, isNull);
+
+      // Editing debt principal <= paidMinor auto-settles; increasing reopens.
+      final debtId = await debts.createDebt(
+        personName: 'Bilal',
+        direction: DebtDirection.borrowed,
+        currencyCode: 'DZD',
+        principalMinor: 500000,
+      );
+      await debts.recordPayment(
+        debtId: debtId,
+        amountMinor: 300000,
+        paidOn: '2026-12-21',
+      );
+      await debts.updateDebt(
+        id: debtId,
+        personName: 'Bilal',
+        direction: DebtDirection.borrowed,
+        currencyCode: 'DZD',
+        principalMinor: 300000,
+      );
+      expect((await debts.watchDebts(isSettled: true).first).length, 1);
+
+      await debts.updateDebt(
+        id: debtId,
+        personName: 'Bilal',
+        direction: DebtDirection.borrowed,
+        currencyCode: 'DZD',
+        principalMinor: 400000,
+      );
+      expect((await debts.watchDebts(isSettled: false).first).length, 1);
+
+      // Privacy toggle preference persists.
+      await settings.setString(PreferenceKeys.hideBalances, 'true');
+      final prefs = AppPreferences.fromMap(await settings.getAll());
+      expect(prefs.hideBalances, isTrue);
+    },
+  );
 }

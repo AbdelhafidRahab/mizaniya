@@ -5,6 +5,16 @@ All notable changes to **Mizaniya** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2027-01-01
+
+### Added
+- **Privacy Mode (Eye Toggle):** Persistent show/hide eye toggle across Overview (top `Total:` + `Debt:`, wallet balance, Today stats, monthly chart), Wallets & Cards, and Plan → Debts.
+- **Monthly Chart Money Y-Axis:** Added a fixed vertical money scale (`0`, mid, max) with horizontal reference grid lines alongside the scrollable daily bars.
+- **Transaction Form Upgrades:** Quick Templates switched to a clean dropdown, always-available quantity multiplier (`5x × 50 DA = 250 DA`, saving unit price when saved as a template), full searchable Material icon catalog (`material_icon_catalog.dart`), full category Edit & Delete management, and `"Other Expense"` / `"Other Income"` always kept last.
+- **Debt Edit with Impact Confirmation:** Edit any debt and review a calculated impact confirmation (new remaining balance, status transitions, and wallet link changes) before saving.
+- **Recurring Edit & Action Confirmations:** Edit any recurring rule and review clear "what will happen" confirmation dialogs for Post Now, Skip, Pause/Resume, and Delete.
+- **Cleaner Transaction & Recurring Cards:** Redesigned card layouts with clear 2-row hierarchy, category pills, cadence/auto-post badges, and zero cramped/hidden metadata.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

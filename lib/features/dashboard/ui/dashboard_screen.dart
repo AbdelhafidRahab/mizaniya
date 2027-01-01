@@ -66,6 +66,9 @@ class DashboardScreen extends StatelessWidget {
                 state.defaultWalletId == null &&
                 !state.hasManualWalletSelection;
 
+            final hideBalances = prefs.hideBalances;
+            const mask = '•••••';
+
             return Scaffold(
               appBar: PreferredSize(
                 preferredSize: const Size.fromHeight(kToolbarHeight + 40),
@@ -85,6 +88,10 @@ class DashboardScreen extends StatelessWidget {
                           availableCurrencies: availableCurrencies.isEmpty
                               ? [activeCode]
                               : availableCurrencies,
+                          hideBalances: hideBalances,
+                          onToggleHide: () => context
+                              .read<AppPreferencesCubit>()
+                              .toggleHideBalances(),
                           onSelectCurrency: (code) => context
                               .read<DashboardCubit>()
                               .selectCurrency(code),
@@ -176,6 +183,7 @@ class DashboardScreen extends StatelessWidget {
                             : 'Total Balance',
                         balance: scopedBalance,
                         activeCurrency: activeCurrency,
+                        hideBalances: hideBalances,
                         walletCurrencies: state.selectedWalletBalances.keys
                             .toList(growable: false),
                         onSelectCurrency: (code) =>
@@ -214,9 +222,11 @@ class DashboardScreen extends StatelessWidget {
                           Expanded(
                             child: _CashflowTile(
                               label: 'Income',
-                              amount: todayIncome.format(
-                                currency: activeCurrency,
-                              ),
+                              amount: hideBalances
+                                  ? mask
+                                  : todayIncome.format(
+                                      currency: activeCurrency,
+                                    ),
                               icon: Icons.arrow_downward_rounded,
                               accentColor: AppColors.income,
                             ),
@@ -225,9 +235,11 @@ class DashboardScreen extends StatelessWidget {
                           Expanded(
                             child: _CashflowTile(
                               label: 'Expense',
-                              amount: todayExpense.format(
-                                currency: activeCurrency,
-                              ),
+                              amount: hideBalances
+                                  ? mask
+                                  : todayExpense.format(
+                                      currency: activeCurrency,
+                                    ),
                               icon: Icons.arrow_upward_rounded,
                               accentColor: isDark
                                   ? AppColors.expenseDark
@@ -247,7 +259,9 @@ class DashboardScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '+${monthIncome.format(currency: activeCurrency)}  -${monthExpense.format(currency: activeCurrency)}',
+                            hideBalances
+                                ? '$mask  $mask'
+                                : '+${monthIncome.format(currency: activeCurrency)}  -${monthExpense.format(currency: activeCurrency)}',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                               fontWeight: FontWeight.w700,
@@ -260,7 +274,11 @@ class DashboardScreen extends StatelessWidget {
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(AppSpacing.md),
-                          child: MonthlyDailyBarChart(days: monthlyDays),
+                          child: MonthlyDailyBarChart(
+                            days: monthlyDays,
+                            currency: activeCurrency,
+                            hideAmounts: hideBalances,
+                          ),
                         ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
@@ -352,6 +370,8 @@ class _GlobalTotalsBar extends StatelessWidget {
     required this.totalDebt,
     required this.activeCurrency,
     required this.availableCurrencies,
+    required this.hideBalances,
+    required this.onToggleHide,
     required this.onSelectCurrency,
     required this.onTapDebt,
   });
@@ -360,6 +380,8 @@ class _GlobalTotalsBar extends StatelessWidget {
   final MoneyAmount totalDebt;
   final CurrencyConfig activeCurrency;
   final List<String> availableCurrencies;
+  final bool hideBalances;
+  final VoidCallback onToggleHide;
   final ValueChanged<String> onSelectCurrency;
   final VoidCallback onTapDebt;
 
@@ -410,7 +432,9 @@ class _GlobalTotalsBar extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              'Total: ${totalBalance.format(currency: activeCurrency)}',
+              hideBalances
+                  ? 'Total: •••••'
+                  : 'Total: ${totalBalance.format(currency: activeCurrency)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium?.copyWith(
@@ -419,14 +443,16 @@ class _GlobalTotalsBar extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(width: AppSpacing.xs),
           InkWell(
             borderRadius: BorderRadius.circular(AppRadii.sm),
             onTap: onTapDebt,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               child: Text(
-                'Debt: ${totalDebt.format(currency: activeCurrency)}',
+                hideBalances
+                    ? 'Debt: •••••'
+                    : 'Debt: ${totalDebt.format(currency: activeCurrency)}',
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: totalDebt.isPositive
                       ? debtColor
@@ -435,6 +461,20 @@ class _GlobalTotalsBar extends StatelessWidget {
                   fontFeatures: AppTheme.tabularFigures,
                 ),
               ),
+            ),
+          ),
+          IconButton(
+            tooltip: hideBalances ? 'Show amounts' : 'Hide amounts',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            onPressed: onToggleHide,
+            icon: Icon(
+              hideBalances
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 18,
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -448,6 +488,7 @@ class _WalletBalanceCard extends StatelessWidget {
     required this.title,
     required this.balance,
     required this.activeCurrency,
+    required this.hideBalances,
     required this.walletCurrencies,
     required this.onSelectCurrency,
   });
@@ -455,6 +496,7 @@ class _WalletBalanceCard extends StatelessWidget {
   final String title;
   final MoneyAmount balance;
   final CurrencyConfig activeCurrency;
+  final bool hideBalances;
   final List<String> walletCurrencies;
   final ValueChanged<String> onSelectCurrency;
 
@@ -504,7 +546,9 @@ class _WalletBalanceCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              balance.format(currency: activeCurrency),
+              hideBalances
+                  ? '••••••'
+                  : balance.format(currency: activeCurrency),
               style: theme.textTheme.headlineLarge?.copyWith(
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.8,
@@ -792,25 +836,81 @@ class _RecentActivitySection extends StatelessWidget {
                             item.amount.format(currency: currency),
                           ),
                         };
-                        return ListTile(
-                          title: Text(
-                            item.title,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm + 2,
                           ),
-                          subtitle: Text(
-                            item.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: Text(
-                            formatted,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: accent,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: AppTheme.tabularFigures,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      item.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Text(
+                                    formatted,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      color: accent,
+                                      fontWeight: FontWeight.w800,
+                                      fontFeatures: AppTheme.tabularFigures,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Wrap(
+                                spacing: AppSpacing.xs,
+                                runSpacing: 2,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (item.categoryName != null &&
+                                      item.type != TransactionType.transfer)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: accent.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.sm,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        item.categoryName!,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: accent,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                  Text(
+                                    item.type == TransactionType.transfer &&
+                                            item.toWalletName != null
+                                        ? '${item.walletName} → ${item.toWalletName}'
+                                        : item.cardName != null
+                                        ? '${item.walletName} • via ${item.cardName}'
+                                        : item.walletName,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         );
                       },

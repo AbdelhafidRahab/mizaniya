@@ -85,6 +85,37 @@ class RecurringRepository {
     );
   }
 
+  Future<void> updateRule({
+    required int id,
+    required String title,
+    required TransactionType type,
+    required String currencyCode,
+    required int amountMinor,
+    required int walletId,
+    int? toWalletId,
+    int? categoryId,
+    required RecurringCadence cadence,
+    int interval = 1,
+    required String nextRunDate,
+    required bool autoPost,
+  }) async {
+    await (_db.update(_db.recurringRules)..where((r) => r.id.equals(id))).write(
+      RecurringRulesCompanion(
+        title: Value(title.trim()),
+        type: Value(type.dbValue),
+        currencyCode: Value(currencyCode.trim().toUpperCase()),
+        amountMinor: Value(amountMinor),
+        walletId: Value(walletId),
+        toWalletId: Value(toWalletId),
+        categoryId: Value(categoryId),
+        cadence: Value(cadence.dbValue),
+        interval: Value(interval),
+        nextRunDate: Value(nextRunDate),
+        autoPost: Value(autoPost),
+      ),
+    );
+  }
+
   Future<void> deleteRule(int id) async {
     await (_db.delete(_db.recurringRules)..where((r) => r.id.equals(id))).go();
   }
