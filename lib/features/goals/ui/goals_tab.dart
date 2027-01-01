@@ -21,6 +21,10 @@ class GoalsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hideBalances = context.select(
+      (AppPreferencesCubit c) => c.state.hideBalances,
+    );
+
     return BlocBuilder<GoalsCubit, GoalsState>(
       builder: (context, state) {
         if (state.isLoading) {
@@ -80,9 +84,13 @@ class GoalsTab extends StatelessWidget {
                           children: [
                             for (final entry in savedTotals.entries)
                               Text(
-                                entry.value.format(
-                                  currency: CurrencyConfig.byCode(entry.key),
-                                ),
+                                hideBalances
+                                    ? '***** ${entry.key}'
+                                    : entry.value.format(
+                                        currency: CurrencyConfig.byCode(
+                                          entry.key,
+                                        ),
+                                      ),
                                 style: Theme.of(context).textTheme.headlineSmall
                                     ?.copyWith(
                                       fontWeight: FontWeight.w800,
@@ -99,6 +107,7 @@ class GoalsTab extends StatelessWidget {
                 for (final goal in state.goals) ...[
                   _GoalCard(
                     goal: goal,
+                    hideBalances: hideBalances,
                     onContribute: () => _showContributeDialog(context, goal),
                     onArchive: () =>
                         context.read<GoalsCubit>().archiveGoal(goal.id),
@@ -186,11 +195,13 @@ class GoalsTab extends StatelessWidget {
 class _GoalCard extends StatelessWidget {
   const _GoalCard({
     required this.goal,
+    required this.hideBalances,
     required this.onContribute,
     required this.onArchive,
   });
 
   final SavingsGoal goal;
+  final bool hideBalances;
   final VoidCallback onContribute;
   final VoidCallback onArchive;
 
@@ -272,7 +283,9 @@ class _GoalCard extends StatelessWidget {
                       Text(
                         goal.deadlineDate != null
                             ? 'Target by ${DateFormatters.formatFriendlyDate(goal.deadlineDate!)}'
-                            : '${saved.format(currency: currency)} of ${target.format(currency: currency)}',
+                            : (hideBalances
+                                  ? '***** of *****'
+                                  : '${saved.format(currency: currency)} of ${target.format(currency: currency)}'),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontFeatures: AppTheme.tabularFigures,
@@ -311,7 +324,9 @@ class _GoalCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '$pct% reached • ${saved.format(currency: currency)}',
+                  hideBalances
+                      ? '$pct% reached • *****'
+                      : '$pct% reached • ${saved.format(currency: currency)}',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: accent,
                     fontWeight: FontWeight.w700,
@@ -320,7 +335,9 @@ class _GoalCard extends StatelessWidget {
                 ),
                 Text(
                   remaining.isPositive
-                      ? '${remaining.format(currency: currency)} to go'
+                      ? (hideBalances
+                            ? '***** to go'
+                            : '${remaining.format(currency: currency)} to go')
                       : 'Goal reached!',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,

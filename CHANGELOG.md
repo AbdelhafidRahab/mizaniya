@@ -5,6 +5,19 @@ All notable changes to **Mizaniya** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2027-01-01
+
+### Added
+- **App Lock with PIN & Optional Biometrics (#14):**
+  - Added **Security & App Lock** section in Settings to enable/disable a 4-digit or 6-digit PIN, change PIN (with current-PIN verification), toggle device biometric unlock (fingerprint / Face ID with PIN fallback), and configure auto-lock timeout (`Immediately`, `1 minute`, `5 minutes`, `15 minutes`).
+  - PINs are hashed with a cryptographic random salt using 10,000-round iterated SHA-256 and stored outside SQLite (never in plaintext and never exported in JSON backups).
+  - Added Android `FLAG_SECURE` window protection + lifecycle privacy shield overlay to hide financial content in the OS recent-apps switcher when App Lock is enabled.
+- **UI & Privacy Refinements:**
+  - Switched privacy mask from dots to asterisks (`*****`), kept a single master eye toggle on Overview affecting Overview, Wallets, Debts, Recurring, and Goals.
+  - Upgraded Overview's top global bar to a clean 2-line layout (`Total:` / `Debt:`) so large amounts never clip with ellipsis.
+  - Updated Overview monthly chart Y-axis to display exact real decimal values (e.g. `1000.00` instead of `1.0k`).
+  - Refined Plan → Debts `Owed to Me` & `I Owe` summary cards with directional icon badges, tinted borders, and stacked multi-currency rows.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added

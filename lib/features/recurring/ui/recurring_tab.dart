@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mizaniya/core/database/app_database.dart';
 import 'package:mizaniya/core/database/domain_enums.dart';
+import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.dart';
 import 'package:mizaniya/core/helpers/constants.dart';
 import 'package:mizaniya/core/helpers/date_formatters.dart';
 import 'package:mizaniya/core/money/currency_config.dart';
@@ -24,6 +25,10 @@ class RecurringTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hideBalances = context.select(
+      (AppPreferencesCubit c) => c.state.hideBalances,
+    );
+
     return BlocBuilder<RecurringCubit, RecurringState>(
       builder: (context, state) {
         if (state.isLoading) {
@@ -70,7 +75,7 @@ class RecurringTab extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   for (final item in dueManual) ...[
-                    _DueManualCard(item: item),
+                    _DueManualCard(item: item, hideBalances: hideBalances),
                     const SizedBox(height: AppSpacing.sm),
                   ],
                   const SizedBox(height: AppSpacing.md),
@@ -85,6 +90,7 @@ class RecurringTab extends StatelessWidget {
                 for (final item in state.rules) ...[
                   _RecurringRuleCard(
                     item: item,
+                    hideBalances: hideBalances,
                     onEdit: () => openRecurringForm(
                       context,
                       state,
@@ -331,9 +337,10 @@ class RecurringTab extends StatelessWidget {
 }
 
 class _DueManualCard extends StatelessWidget {
-  const _DueManualCard({required this.item});
+  const _DueManualCard({required this.item, required this.hideBalances});
 
   final RecurringRuleItem item;
+  final bool hideBalances;
 
   @override
   Widget build(BuildContext context) {
@@ -361,7 +368,9 @@ class _DueManualCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  item.amount.format(currency: currency),
+                  hideBalances
+                      ? '*****'
+                      : item.amount.format(currency: currency),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                     fontFeatures: AppTheme.tabularFigures,
@@ -399,9 +408,14 @@ class _DueManualCard extends StatelessWidget {
 }
 
 class _RecurringRuleCard extends StatelessWidget {
-  const _RecurringRuleCard({required this.item, required this.onEdit});
+  const _RecurringRuleCard({
+    required this.item,
+    required this.hideBalances,
+    required this.onEdit,
+  });
 
   final RecurringRuleItem item;
+  final bool hideBalances;
   final VoidCallback onEdit;
 
   @override
@@ -472,7 +486,9 @@ class _RecurringRuleCard extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Text(
-                  '$prefix${item.amount.format(currency: currency)}',
+                  hideBalances
+                      ? '*****'
+                      : '$prefix${item.amount.format(currency: currency)}',
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: accent,
                     fontWeight: FontWeight.w800,

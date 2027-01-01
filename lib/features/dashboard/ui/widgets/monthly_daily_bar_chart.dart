@@ -52,11 +52,12 @@ class MonthlyDailyBarChart extends StatelessWidget {
 
     final midMinor = maxMinor ~/ 2;
     final yMaxLabel = hideAmounts
-        ? '•••'
-        : _formatAxisValue(maxMinor, currency);
+        ? '*****'
+        : _formatExactValue(maxMinor, currency);
     final yMidLabel = hideAmounts
-        ? '•••'
-        : _formatAxisValue(midMinor, currency);
+        ? '*****'
+        : _formatExactValue(midMinor, currency);
+    final yZeroLabel = hideAmounts ? '*****' : _formatExactValue(0, currency);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,46 +87,47 @@ class MonthlyDailyBarChart extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Fixed vertical Y-axis showing money scale
-              SizedBox(
-                width: 48,
-                height: _barAreaHeight,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      yMaxLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: 10,
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: AppTheme.tabularFigures,
+              // Fixed vertical Y-axis showing exact real money scale
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 52),
+                child: SizedBox(
+                  height: _barAreaHeight,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        yMaxLabel,
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
                       ),
-                    ),
-                    Text(
-                      yMidLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: 10,
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: AppTheme.tabularFigures,
+                      Text(
+                        yMidLabel,
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
                       ),
-                    ),
-                    Text(
-                      '0',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: 10,
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: AppTheme.tabularFigures,
+                      Text(
+                        yZeroLabel,
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
@@ -179,23 +181,18 @@ class MonthlyDailyBarChart extends StatelessWidget {
     );
   }
 
-  /// Formats a minor-unit amount compactly for Y-axis readability (e.g.
-  /// `500`, `2.5k`, `12k`, `1.2M`).
-  static String _formatAxisValue(int minorUnits, CurrencyConfig currency) {
-    if (minorUnits <= 0) return '0';
-    final major = minorUnits / currency.minorUnitsPerMajor;
-    if (major >= 1000000) {
-      final m = major / 1000000;
-      return m >= 10 ? '${m.toStringAsFixed(0)}M' : '${m.toStringAsFixed(1)}M';
-    }
-    if (major >= 1000) {
-      final k = major / 1000;
-      return k >= 10 ? '${k.toStringAsFixed(0)}k' : '${k.toStringAsFixed(1)}k';
-    }
-    if (major == major.truncateToDouble()) {
-      return major.toStringAsFixed(0);
-    }
-    return major.toStringAsFixed(1);
+  /// Formats a minor-unit amount as an exact real decimal value (e.g.
+  /// `1000.00`, `500.00`, `0.00`) without ambiguous `k`/`M` abbreviations.
+  static String _formatExactValue(int minorUnits, CurrencyConfig currency) {
+    final safeMinor = minorUnits < 0 ? 0 : minorUnits;
+    final factor = currency.minorUnitsPerMajor;
+    if (currency.decimalDigits == 0) return safeMinor.toString();
+    final whole = safeMinor ~/ factor;
+    final frac = (safeMinor % factor).toString().padLeft(
+      currency.decimalDigits,
+      '0',
+    );
+    return '$whole.$frac';
   }
 }
 

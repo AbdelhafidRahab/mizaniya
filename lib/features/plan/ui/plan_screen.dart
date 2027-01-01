@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.dart';
 import 'package:mizaniya/features/debts/ui/debts_tab.dart';
 import 'package:mizaniya/features/goals/ui/goals_tab.dart';
 import 'package:mizaniya/features/recurring/logic/cubit/recurring_cubit.dart';
@@ -55,25 +54,9 @@ class _PlanScreenState extends State<PlanScreen>
 
   @override
   Widget build(BuildContext context) {
-    final hideBalances = context.select(
-      (AppPreferencesCubit c) => c.state.hideBalances,
-    );
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Plan'),
-        actions: [
-          IconButton(
-            tooltip: hideBalances ? 'Show amounts' : 'Hide amounts',
-            onPressed: () =>
-                context.read<AppPreferencesCubit>().toggleHideBalances(),
-            icon: Icon(
-              hideBalances
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
-            ),
-          ),
-        ],
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
