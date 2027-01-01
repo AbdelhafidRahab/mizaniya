@@ -14,6 +14,10 @@ class Debts extends Table {
   IntColumn get categoryId => integer()
       .nullable()
       .references(Categories, #id, onDelete: KeyAction.setNull)();
+  IntColumn get repaymentWalletId => integer()
+      .nullable()
+      .references(Wallets, #id, onDelete: KeyAction.setNull)();
+  BoolColumn get autoPay => boolean().withDefault(const Constant(false))();
   TextColumn get dueDate => text().nullable()();
   TextColumn get note => text().withDefault(const Constant(''))();
   BoolColumn get isSettled => boolean().withDefault(const Constant(false))();

@@ -7,6 +7,7 @@ import 'package:mizaniya/core/global_fuctionality/logic/app_preferences_cubit.da
 import 'package:mizaniya/core/helpers/constants.dart';
 import 'package:mizaniya/core/helpers/date_formatters.dart';
 import 'package:mizaniya/core/money/currency_config.dart';
+import 'package:mizaniya/core/money/insufficient_funds_exception.dart';
 import 'package:mizaniya/core/money/money_amount.dart';
 import 'package:mizaniya/core/theming/colors.dart';
 import 'package:mizaniya/core/theming/styles.dart';
@@ -14,9 +15,10 @@ import 'package:mizaniya/core/widgets/empty_state.dart';
 import 'package:mizaniya/features/debts/logic/cubit/debts_cubit.dart';
 import 'package:mizaniya/features/debts/logic/cubit/debts_state.dart';
 import 'package:mizaniya/features/debts/ui/debt_form_sheet.dart';
+import 'package:mizaniya/features/debts/ui/debt_payment_sheet.dart';
 
-/// Debts & Loans tab tracking money lent and borrowed with partial/full
-/// repayments and auto-settlement.
+/// Debts & Loans tab tracking money lent and borrowed with wallet-linked
+/// transactions, partial/full repayments, payment history, and auto-pay.
 class DebtsTab extends StatelessWidget {
   const DebtsTab({super.key});
 
@@ -36,7 +38,7 @@ class DebtsTab extends StatelessWidget {
             icon: Icons.handshake_rounded,
             title: 'No debts or loans tracked',
             message:
-                'Keep a clear, private record of money you lent or borrowed and log partial repayments until settled.',
+                'Keep a clear, private record of money you lent or borrowed — optionally linked to your wallets with partial or full repayments.',
             action: FilledButton.icon(
               onPressed: () => openDebtForm(context),
               icon: const Icon(Icons.add_rounded),
@@ -101,7 +103,9 @@ class DebtsTab extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 if (filtered.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xl,
+                    ),
                     child: Center(
                       child: Text(
                         'No records in this filter.',
@@ -118,7 +122,15 @@ class DebtsTab extends StatelessWidget {
                       categoryName: debt.categoryId != null
                           ? state.categoryNamesById[debt.categoryId]
                           : null,
-                      onRecordPayment: () => _showPaymentDialog(context, debt),
+                      repaymentWalletName: state.walletNameForId(
+                        debt.repaymentWalletId,
+                      ),
+                      onTapHistory: () => _showHistorySheet(context, debt),
+                      onRecordPayment: () => _openPaymentSheet(
+                        context,
+                        debt,
+                        state.wallets,
+                      ),
                       onDelete: () =>
                           context.read<DebtsCubit>().deleteDebt(debt.id),
                     ),
@@ -152,102 +164,148 @@ class DebtsTab extends StatelessWidget {
   static Future<void> openDebtForm(BuildContext context) async {
     final cubit = context.read<DebtsCubit>();
     final defaultCurrency = context.read<AppPreferencesCubit>().state.currency;
+    final wallets = cubit.state.wallets;
+
     final result = await showModalBottomSheet<DebtFormResult>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => DebtFormSheet(defaultCurrency: defaultCurrency),
+      showDragHandle: true,
+      builder: (_) => DebtFormSheet(
+        defaultCurrency: defaultCurrency,
+        wallets: wallets,
+      ),
     );
     if (result == null) return;
 
-    await cubit.createDebt(
-      personName: result.personName,
-      direction: result.direction,
-      currencyCode: result.currencyCode,
-      principalMinor: result.principalMinor,
-      dueDate: result.dueDate,
-      note: result.note,
-    );
+    try {
+      await cubit.createDebt(
+        personName: result.personName,
+        direction: result.direction,
+        currencyCode: result.currencyCode,
+        principalMinor: result.principalMinor,
+        initialWalletId: result.initialWalletId,
+        repaymentWalletId: result.repaymentWalletId,
+        autoPay: result.autoPay,
+        dueDate: result.dueDate,
+        note: result.note,
+      );
+    } on InsufficientFundsException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
   }
 
-  Future<void> _showPaymentDialog(BuildContext context, Debt debt) async {
+  Future<void> _openPaymentSheet(
+    BuildContext context,
+    Debt debt,
+    List<Wallet> wallets,
+  ) async {
+    final cubit = context.read<DebtsCubit>();
+    final result = await showModalBottomSheet<DebtPaymentResult>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => DebtPaymentSheet(debt: debt, wallets: wallets),
+    );
+    if (result == null) return;
+
+    try {
+      await cubit.recordPayment(
+        debtId: debt.id,
+        amountMinor: result.amountMinor,
+        paidOn: result.paidOn,
+        walletId: result.walletId,
+        note: result.note,
+      );
+    } on InsufficientFundsException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> _showHistorySheet(BuildContext context, Debt debt) async {
     final cubit = context.read<DebtsCubit>();
     final currency = CurrencyConfig.byCode(debt.currencyCode);
-    final remainingMinor = debt.principalMinor - debt.paidMinor;
-    final remainingStr = remainingMinor > 0
-        ? _plainDecimal(remainingMinor, currency)
-        : '';
-    final amountController = TextEditingController(text: remainingStr);
-    final noteController = TextEditingController();
-
-    final confirmed = await showDialog<bool>(
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Record Payment — ${debt.personName}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amountController,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Payment Amount',
-                suffixText: currency.symbol,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: noteController,
-              decoration: const InputDecoration(
-                labelText: 'Note (optional)',
-              ),
-            ),
-          ],
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
+          child: StreamBuilder<List<DebtPayment>>(
+            stream: cubit.watchPaymentsForDebt(debt.id),
+            builder: (context, snapshot) {
+              final payments = snapshot.data ?? const [];
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Payment History — ${debt.personName}',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  if (payments.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.lg,
+                      ),
+                      child: Text(
+                        'No payments recorded yet.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: payments.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, i) {
+                          final p = payments[i];
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              MoneyAmount(
+                                p.amountMinor,
+                              ).format(currency: currency),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: AppTheme.tabularFigures,
+                              ),
+                            ),
+                            subtitle: Text(
+                              [
+                                DateFormatters.formatFriendlyDate(p.paidOn),
+                                if (p.note.isNotEmpty) p.note,
+                              ].join(' • '),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Record'),
-          ),
-        ],
       ),
     );
-
-    if (confirmed != true || !context.mounted) return;
-    final parsed = MoneyAmount.tryParse(
-      amountController.text.trim(),
-      currency: currency,
-    );
-    if (parsed == null || !parsed.isPositive) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a valid positive payment amount.')),
-      );
-      return;
-    }
-
-    await cubit.recordPayment(
-      debtId: debt.id,
-      amountMinor: parsed.minorUnits,
-      paidOn: DateFormatters.todayIso(),
-      note: noteController.text.trim(),
-    );
-  }
-
-  static String _plainDecimal(int minor, CurrencyConfig currency) {
-    final factor = currency.minorUnitsPerMajor;
-    if (currency.decimalDigits == 0) return minor.toString();
-    final whole = minor ~/ factor;
-    final frac = (minor % factor).toString().padLeft(
-      currency.decimalDigits,
-      '0',
-    );
-    return '$whole.$frac';
   }
 }
 
@@ -299,12 +357,16 @@ class _DebtCard extends StatelessWidget {
   const _DebtCard({
     required this.debt,
     this.categoryName,
+    this.repaymentWalletName,
+    required this.onTapHistory,
     required this.onRecordPayment,
     required this.onDelete,
   });
 
   final Debt debt;
   final String? categoryName;
+  final String? repaymentWalletName;
+  final VoidCallback onTapHistory;
   final VoidCallback onRecordPayment;
   final VoidCallback onDelete;
 
@@ -327,137 +389,160 @@ class _DebtCard extends StatelessWidget {
         : 0.0;
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(AppRadii.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        onTap: onTapHistory,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                    ),
+                    child: Icon(
+                      isLent
+                          ? Icons.arrow_downward_rounded
+                          : Icons.arrow_upward_rounded,
+                      color: accent,
+                      size: 20,
+                    ),
                   ),
-                  child: Icon(
-                    isLent
-                        ? Icons.arrow_downward_rounded
-                        : Icons.arrow_upward_rounded,
-                    color: accent,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
                               debt.personName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(
-                                AppRadii.pill,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                              ),
+                              child: Text(
+                                debt.isSettled
+                                    ? 'Settled'
+                                    : (isLent ? 'Owed to me' : 'I owe'),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: accent,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                            child: Text(
-                              debt.isSettled
-                                  ? 'Settled'
-                                  : (isLent ? 'Owed to me' : 'I owe'),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: accent,
-                                fontWeight: FontWeight.w700,
+                            if (debt.autoPay && !debt.isSettled)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.pill,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Auto',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colorScheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          ?categoryName,
-                          if (debt.dueDate != null)
-                            'Due ${DateFormatters.formatFriendlyDate(debt.dueDate!)}',
-                          if (debt.note.isNotEmpty) debt.note,
-                        ].join(' • '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            ?categoryName,
+                            if (repaymentWalletName != null)
+                              'Wallet: $repaymentWalletName',
+                            if (debt.dueDate != null)
+                              'Due ${DateFormatters.formatFriendlyDate(debt.dueDate!)}',
+                            if (debt.note.isNotEmpty) debt.note,
+                          ].join(' • '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                if (!debt.isSettled)
-                  FilledButton.tonal(
-                    onPressed: onRecordPayment,
-                    child: const Text('Pay'),
+                  if (!debt.isSettled)
+                    FilledButton.tonal(
+                      onPressed: onRecordPayment,
+                      child: const Text('Pay'),
+                    ),
+                  IconButton(
+                    tooltip: 'Delete',
+                    onPressed: onDelete,
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                IconButton(
-                  tooltip: 'Delete',
-                  onPressed: onDelete,
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    size: 18,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 8,
-                backgroundColor: colorScheme.outline.withValues(alpha: 0.5),
-                color: accent,
+                ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.xs + 2),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Paid ${paid.format(currency: currency)} of ${principal.format(currency: currency)}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: AppTheme.tabularFigures,
-                  ),
+              const SizedBox(height: AppSpacing.md),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 8,
+                  backgroundColor: colorScheme.outline.withValues(alpha: 0.5),
+                  color: accent,
                 ),
-                Text(
-                  debt.isSettled
-                      ? 'Settled'
-                      : '${remaining.format(currency: currency)} left',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: accent,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: AppTheme.tabularFigures,
+              ),
+              const SizedBox(height: AppSpacing.xs + 2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Paid ${paid.format(currency: currency)} of ${principal.format(currency: currency)}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppTheme.tabularFigures,
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                  Text(
+                    debt.isSettled
+                        ? 'Settled'
+                        : '${remaining.format(currency: currency)} left',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: AppTheme.tabularFigures,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -67,50 +67,87 @@ class DashboardScreen extends StatelessWidget {
                 !state.hasManualWalletSelection;
 
             return Scaffold(
-              appBar: AppBar(
-                title: state.wallets.isEmpty
-                    ? const Text('Overview')
-                    : _WalletAppBarSelector(
-                        wallets: state.wallets,
-                        selectedWalletId: state.selectedWalletId,
-                        onSelected: (id) =>
-                            context.read<DashboardCubit>().selectWallet(id),
-                      ),
-                actions: [
-                  IconButton(
-                    tooltip: isDark
-                        ? 'Switch to light mode'
-                        : 'Switch to dark mode',
-                    onPressed: () {
-                      context.read<AppPreferencesCubit>().setThemeMode(
-                        isDark ? ThemeMode.light : ThemeMode.dark,
-                      );
-                    },
-                    icon: Icon(
-                      isDark
-                          ? Icons.light_mode_rounded
-                          : Icons.dark_mode_rounded,
+              appBar: PreferredSize(
+                preferredSize: const Size.fromHeight(kToolbarHeight + 40),
+                child: Material(
+                  color:
+                      theme.appBarTheme.backgroundColor ??
+                      theme.colorScheme.surface,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _GlobalTotalsBar(
+                          totalBalance: globalTotalBalance,
+                          totalDebt: globalOpenDebt,
+                          activeCurrency: activeCurrency,
+                          availableCurrencies: availableCurrencies.isEmpty
+                              ? [activeCode]
+                              : availableCurrencies,
+                          onSelectCurrency: (code) => context
+                              .read<DashboardCubit>()
+                              .selectCurrency(code),
+                          onTapDebt: () => context.go(AppRoutes.plan),
+                        ),
+                        SizedBox(
+                          height: kToolbarHeight,
+                          child: Row(
+                            children: [
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: state.wallets.isEmpty
+                                    ? Text(
+                                        'Overview',
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: -0.3,
+                                            ),
+                                      )
+                                    : Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: _WalletAppBarSelector(
+                                          wallets: state.wallets,
+                                          selectedWalletId:
+                                              state.selectedWalletId,
+                                          onSelected: (id) => context
+                                              .read<DashboardCubit>()
+                                              .selectWallet(id),
+                                        ),
+                                      ),
+                              ),
+                              IconButton(
+                                tooltip: isDark
+                                    ? 'Switch to light mode'
+                                    : 'Switch to dark mode',
+                                onPressed: () {
+                                  context
+                                      .read<AppPreferencesCubit>()
+                                      .setThemeMode(
+                                        isDark
+                                            ? ThemeMode.light
+                                            : ThemeMode.dark,
+                                      );
+                                },
+                                icon: Icon(
+                                  isDark
+                                      ? Icons.light_mode_rounded
+                                      : Icons.dark_mode_rounded,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Settings',
+                                onPressed: () =>
+                                    context.push(AppRoutes.settings),
+                                icon: const Icon(Icons.settings_outlined),
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Settings',
-                    onPressed: () => context.push(AppRoutes.settings),
-                    icon: const Icon(Icons.settings_outlined),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
-                bottom: PreferredSize(
-                  preferredSize: const Size.fromHeight(44),
-                  child: _GlobalTotalsBar(
-                    totalBalance: globalTotalBalance,
-                    totalDebt: globalOpenDebt,
-                    activeCurrency: activeCurrency,
-                    availableCurrencies: availableCurrencies.isEmpty
-                        ? [activeCode]
-                        : availableCurrencies,
-                    onSelectCurrency: (code) =>
-                        context.read<DashboardCubit>().selectCurrency(code),
-                    onTapDebt: () => context.go(AppRoutes.plan),
                   ),
                 ),
               ),
@@ -334,11 +371,12 @@ class _GlobalTotalsBar extends StatelessWidget {
     final debtColor = isDark ? AppColors.expenseDark : AppColors.expense;
 
     return Container(
-      height: 44,
+      height: 40,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
         border: Border(
-          top: BorderSide(color: colorScheme.outline.withValues(alpha: 0.5)),
+          bottom: BorderSide(color: colorScheme.outline.withValues(alpha: 0.4)),
         ),
       ),
       child: Row(
@@ -372,7 +410,7 @@ class _GlobalTotalsBar extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              'Balance: ${totalBalance.format(currency: activeCurrency)}',
+              'Total: ${totalBalance.format(currency: activeCurrency)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium?.copyWith(

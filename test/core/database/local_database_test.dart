@@ -35,7 +35,7 @@ void main() {
     budgets = BudgetRepository(db);
     recurring = RecurringRepository(db);
     goals = GoalRepository(db);
-    debts = DebtRepository(db);
+    debts = DebtRepository(db, transactions);
     settings = SettingsRepository(db);
   });
 
@@ -390,4 +390,83 @@ void main() {
     await templates.deleteTemplate(tplId);
     expect(await templates.getTemplates(), isEmpty);
   });
+
+  test(
+    'wallet-linked debts post transactions atomically and support auto-pay',
+    () async {
+      final ccpId = await wallets.createWallet(
+        name: 'CCP',
+        type: WalletType.bank,
+        defaultCurrencyCode: 'DZD',
+        initialBalances: {'DZD': 500000}, // 5,000.00 DA
+      );
+
+      // Borrow 3,000 DA and add it to CCP right now -> CCP becomes 8,000 DA.
+      final borrowedId = await debts.createDebt(
+        personName: 'Ahmed',
+        direction: DebtDirection.borrowed,
+        currencyCode: 'DZD',
+        principalMinor: 300000,
+        initialWalletId: ccpId,
+        repaymentWalletId: ccpId,
+        createdOn: '2026-12-20',
+      );
+      expect(
+        (await wallets.getWalletBalances(ccpId))['DZD'],
+        const MoneyAmount(800000),
+      );
+
+      // Partial repayment of 1,000 DA from CCP -> CCP becomes 7,000 DA.
+      await debts.recordPayment(
+        debtId: borrowedId,
+        amountMinor: 100000,
+        paidOn: '2026-12-22',
+        walletId: ccpId,
+      );
+      expect(
+        (await wallets.getWalletBalances(ccpId))['DZD'],
+        const MoneyAmount(700000),
+      );
+
+      // Lending more than CCP balance throws InsufficientFundsException.
+      await expectLater(
+        debts.createDebt(
+          personName: 'Samir',
+          direction: DebtDirection.lent,
+          currencyCode: 'DZD',
+          principalMinor: 900000,
+          initialWalletId: ccpId,
+          createdOn: '2026-12-23',
+        ),
+        throwsA(isA<InsufficientFundsException>()),
+      );
+
+      // Lent 2,000 DA from CCP with auto-receive on due date -> CCP becomes 5,000 DA.
+      await debts.createDebt(
+        personName: 'Nadia',
+        direction: DebtDirection.lent,
+        currencyCode: 'DZD',
+        principalMinor: 200000,
+        dueDate: '2026-12-25',
+        initialWalletId: ccpId,
+        repaymentWalletId: ccpId,
+        autoPay: true,
+        createdOn: '2026-12-23',
+      );
+      expect(
+        (await wallets.getWalletBalances(ccpId))['DZD'],
+        const MoneyAmount(500000),
+      );
+
+      // Running auto-pay on 2026-12-25 settles Nadia's debt & credits CCP back to 7,000 DA.
+      final settledCount = await debts.processDueAutoPayDebts(
+        asOfDate: '2026-12-25',
+      );
+      expect(settledCount, 1);
+      expect(
+        (await wallets.getWalletBalances(ccpId))['DZD'],
+        const MoneyAmount(700000),
+      );
+    },
+  );
 }
