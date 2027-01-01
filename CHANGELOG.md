@@ -5,6 +5,11 @@ All notable changes to **Mizaniya** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2027-01-01
+
+### Fixed
+- **Windows Release Build (MSVC 14.52+):** Upgraded `local_auth` to `^3.0.0` and added `_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS` in `windows/CMakeLists.txt` so `local_auth_windows` compiles cleanly on GitHub Actions Windows runners.
+
 ## [0.5.0] - 2027-01-01
 
 ### Added

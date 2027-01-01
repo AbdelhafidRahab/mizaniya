@@ -185,10 +185,8 @@ class AppLockService {
     try {
       return await _localAuth.authenticate(
         localizedReason: 'Unlock Mizaniya',
-        options: const AuthenticationOptions(
-          biometricOnly: true,
-          stickyAuth: true,
-        ),
+        biometricOnly: true,
+        persistAcrossBackgrounding: true,
       );
     } catch (_) {
       return false;
