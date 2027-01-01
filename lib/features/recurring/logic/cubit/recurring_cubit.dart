@@ -116,6 +116,39 @@ class RecurringCubit extends Cubit<RecurringState> {
     }
   }
 
+  Future<void> updateRule({
+    required int id,
+    required String title,
+    required TransactionType type,
+    required String currencyCode,
+    required int amountMinor,
+    required int walletId,
+    int? toWalletId,
+    int? categoryId,
+    required RecurringCadence cadence,
+    int interval = 1,
+    required String nextRunDate,
+    required bool autoPost,
+  }) async {
+    await _recurringRepo.updateRule(
+      id: id,
+      title: title,
+      type: type,
+      currencyCode: currencyCode,
+      amountMinor: amountMinor,
+      walletId: walletId,
+      toWalletId: toWalletId,
+      categoryId: categoryId,
+      cadence: cadence,
+      interval: interval,
+      nextRunDate: nextRunDate,
+      autoPost: autoPost,
+    );
+    if (autoPost) {
+      await _engine.processDueAutoPostRules();
+    }
+  }
+
   Future<bool> postNow(RecurringRule rule) => _engine.postNextOccurrence(rule);
 
   Future<void> skipNext(RecurringRule rule) => _engine.skipNextOccurrence(rule);

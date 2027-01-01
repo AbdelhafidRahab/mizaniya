@@ -24,9 +24,9 @@ class WalletsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final defaultWalletId = context.select(
-      (AppPreferencesCubit c) => c.state.defaultWalletId,
-    );
+    final prefs = context.watch<AppPreferencesCubit>().state;
+    final defaultWalletId = prefs.defaultWalletId;
+    final hideBalances = prefs.hideBalances;
 
     return BlocBuilder<WalletsCubit, WalletsState>(
       builder: (context, state) {
@@ -41,6 +41,16 @@ class WalletsScreen extends StatelessWidget {
           appBar: AppBar(
             title: const Text('Wallets & Cards'),
             actions: [
+              IconButton(
+                tooltip: hideBalances ? 'Show balances' : 'Hide balances',
+                onPressed: () =>
+                    context.read<AppPreferencesCubit>().toggleHideBalances(),
+                icon: Icon(
+                  hideBalances
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              ),
               IconButton(
                 tooltip: 'Archived Wallets',
                 onPressed: () => _showArchivedSheet(context),
@@ -82,7 +92,10 @@ class WalletsScreen extends StatelessWidget {
                         96,
                       ),
                       children: [
-                        _TotalBalancesCard(totals: state.totalsByCurrency),
+                        _TotalBalancesCard(
+                          totals: state.totalsByCurrency,
+                          hideBalances: hideBalances,
+                        ),
                         if (showDefaultHint) ...[
                           const SizedBox(height: AppSpacing.md),
                           Card(
@@ -102,6 +115,7 @@ class WalletsScreen extends StatelessWidget {
                         for (final item in state.wallets) ...[
                           _WalletCard(
                             item: item,
+                            hideBalances: hideBalances,
                             isDefault:
                                 hasValidDefault &&
                                 item.wallet.id == effectiveDefaultId,
@@ -386,9 +400,13 @@ class WalletsScreen extends StatelessWidget {
 }
 
 class _TotalBalancesCard extends StatelessWidget {
-  const _TotalBalancesCard({required this.totals});
+  const _TotalBalancesCard({
+    required this.totals,
+    required this.hideBalances,
+  });
 
   final Map<String, MoneyAmount> totals;
+  final bool hideBalances;
 
   @override
   Widget build(BuildContext context) {
@@ -452,7 +470,9 @@ class _TotalBalancesCard extends StatelessWidget {
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Text(
-                          entry.value.format(currency: currency),
+                          hideBalances
+                              ? '••••••'
+                              : entry.value.format(currency: currency),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                             fontFeatures: AppTheme.tabularFigures,
@@ -475,6 +495,7 @@ class _TotalBalancesCard extends StatelessWidget {
 class _WalletCard extends StatelessWidget {
   const _WalletCard({
     required this.item,
+    required this.hideBalances,
     required this.isDefault,
     required this.parentName,
     required this.onSetDefault,
@@ -485,6 +506,7 @@ class _WalletCard extends StatelessWidget {
   });
 
   final WalletWithBalances item;
+  final bool hideBalances;
   final bool isDefault;
   final String? parentName;
   final VoidCallback onSetDefault;
@@ -643,9 +665,11 @@ class _WalletCard extends StatelessWidget {
                       border: Border.all(color: colorScheme.outline),
                     ),
                     child: Text(
-                      entry.value.format(
-                        currency: CurrencyConfig.byCode(entry.key),
-                      ),
+                      hideBalances
+                          ? '•••••• ${entry.key}'
+                          : entry.value.format(
+                              currency: CurrencyConfig.byCode(entry.key),
+                            ),
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         fontFeatures: AppTheme.tabularFigures,

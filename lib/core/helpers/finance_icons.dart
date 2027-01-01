@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mizaniya/core/database/domain_enums.dart';
+import 'package:mizaniya/core/helpers/material_icon_catalog.dart';
 import 'package:mizaniya/core/theming/colors.dart';
 
 /// Resolves and searches persisted icon keys and hex colors into Material
@@ -113,19 +114,48 @@ abstract final class FinanceIcons {
   ];
 
   static IconData resolve(String key) =>
-      _iconMap[key] ?? Icons.category_rounded;
+      _iconMap[key] ?? materialIconCatalog[key] ?? Icons.category_rounded;
 
-  /// Searches [categoryIconKeys] by keyword (case-insensitive, matching
-  /// spaces or underscores).
+  /// Total number of searchable Material icons available for categories.
+  static int get catalogCount => materialIconCatalog.length;
+
+  /// Searches the full Material icon catalog by keyword (case-insensitive,
+  /// treating spaces, hyphens, and underscores alike). Returns curated finance
+  /// icons first when [query] is empty, followed by the full catalog.
   static List<String> searchCategoryIcons(String query) {
     final normalized = query
         .trim()
         .toLowerCase()
         .replaceAll(RegExp(r'[\s-]+'), '_');
-    if (normalized.isEmpty) return categoryIconKeys;
-    return categoryIconKeys
-        .where((key) => key.contains(normalized))
-        .toList(growable: false);
+    if (normalized.isEmpty) {
+      final seen = <String>{...categoryIconKeys};
+      final rest = materialIconCatalog.keys.where((k) => !seen.contains(k));
+      return [...categoryIconKeys, ...rest];
+    }
+
+    final exact = <String>[];
+    final prefix = <String>[];
+    final partial = <String>[];
+    final visited = <String>{};
+
+    void checkKey(String key) {
+      if (!visited.add(key)) return;
+      if (key == normalized) {
+        exact.add(key);
+      } else if (key.startsWith(normalized)) {
+        prefix.add(key);
+      } else if (key.contains(normalized)) {
+        partial.add(key);
+      }
+    }
+
+    for (final key in categoryIconKeys) {
+      checkKey(key);
+    }
+    for (final key in materialIconCatalog.keys) {
+      checkKey(key);
+    }
+    return [...exact, ...prefix, ...partial];
   }
 
   static IconData forWalletType(WalletType type) => switch (type) {

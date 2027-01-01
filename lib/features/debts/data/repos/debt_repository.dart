@@ -204,6 +204,48 @@ class DebtRepository {
         .watch();
   }
 
+  Future<void> updateDebt({
+    required int id,
+    required String personName,
+    required DebtDirection direction,
+    required String currencyCode,
+    required int principalMinor,
+    int? repaymentWalletId,
+    bool autoPay = false,
+    String? dueDate,
+    String note = '',
+  }) async {
+    if (principalMinor <= 0) {
+      throw ArgumentError.value(
+        principalMinor,
+        'principalMinor',
+        'Debt amount must be strictly positive.',
+      );
+    }
+
+    await _db.transaction(() async {
+      final existing = await (_db.select(
+        _db.debts,
+      )..where((d) => d.id.equals(id))).getSingleOrNull();
+      if (existing == null) return;
+
+      final isSettled = existing.paidMinor >= principalMinor;
+      await (_db.update(_db.debts)..where((d) => d.id.equals(id))).write(
+        DebtsCompanion(
+          personName: Value(personName.trim()),
+          direction: Value(direction.dbValue),
+          currencyCode: Value(currencyCode.trim().toUpperCase()),
+          principalMinor: Value(principalMinor),
+          repaymentWalletId: Value(repaymentWalletId),
+          autoPay: Value(autoPay && repaymentWalletId != null && dueDate != null),
+          dueDate: Value(dueDate),
+          note: Value(note.trim()),
+          isSettled: Value(isSettled),
+        ),
+      );
+    });
+  }
+
   Future<void> deleteDebt(int id) async {
     await (_db.delete(_db.debts)..where((d) => d.id.equals(id))).go();
   }

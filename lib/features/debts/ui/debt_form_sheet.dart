@@ -7,7 +7,7 @@ import 'package:mizaniya/core/money/currency_config.dart';
 import 'package:mizaniya/core/money/money_amount.dart';
 import 'package:mizaniya/core/theming/styles.dart';
 
-/// Payload returned when saving a new debt or loan record.
+/// Payload returned when saving a new or edited debt / loan record.
 final class DebtFormResult {
   const DebtFormResult({
     required this.personName,
@@ -32,17 +32,19 @@ final class DebtFormResult {
   final String note;
 }
 
-/// Modal bottom sheet for adding a lent or borrowed debt entry with optional
-/// initial wallet transaction, repayment wallet link, and auto-pay on due date.
+/// Modal bottom sheet for adding or editing a lent/borrowed debt entry.
+/// When editing, displays an impact confirmation dialog before saving.
 class DebtFormSheet extends StatefulWidget {
   const DebtFormSheet({
     super.key,
     required this.defaultCurrency,
     required this.wallets,
+    this.existingDebt,
   });
 
   final CurrencyConfig defaultCurrency;
   final List<Wallet> wallets;
+  final Debt? existingDebt;
 
   @override
   State<DebtFormSheet> createState() => _DebtFormSheetState();
@@ -65,14 +67,47 @@ class _DebtFormSheetState extends State<DebtFormSheet> {
   int? _repaymentWalletId;
   bool _autoPay = false;
 
+  bool get _isEditing => widget.existingDebt != null;
+
   @override
   void initState() {
     super.initState();
-    _currency = widget.defaultCurrency;
-    if (widget.wallets.isNotEmpty) {
-      _initialWalletId = widget.wallets.first.id;
-      _repaymentWalletId = widget.wallets.first.id;
+    final existing = widget.existingDebt;
+    if (existing != null) {
+      _direction = DebtDirection.fromDb(existing.direction);
+      _currency = CurrencyConfig.byCode(existing.currencyCode);
+      _personController.text = existing.personName;
+      _amountController.text = _plainDecimal(existing.principalMinor, _currency);
+      _noteController.text = existing.note;
+      if (existing.dueDate != null) {
+        _dueDate = DateFormatters.tryParseIsoDate(existing.dueDate!);
+      }
+      if (existing.repaymentWalletId != null &&
+          widget.wallets.any((w) => w.id == existing.repaymentWalletId)) {
+        _useRepaymentWallet = true;
+        _repaymentWalletId = existing.repaymentWalletId;
+        _autoPay = existing.autoPay;
+      } else if (widget.wallets.isNotEmpty) {
+        _repaymentWalletId = widget.wallets.first.id;
+      }
+    } else {
+      _currency = widget.defaultCurrency;
+      if (widget.wallets.isNotEmpty) {
+        _initialWalletId = widget.wallets.first.id;
+        _repaymentWalletId = widget.wallets.first.id;
+      }
     }
+  }
+
+  static String _plainDecimal(int minor, CurrencyConfig currency) {
+    final factor = currency.minorUnitsPerMajor;
+    if (currency.decimalDigits == 0) return minor.toString();
+    final whole = minor ~/ factor;
+    final frac = (minor % factor).toString().padLeft(
+      currency.decimalDigits,
+      '0',
+    );
+    return '$whole.$frac';
   }
 
   @override
@@ -95,7 +130,15 @@ class _DebtFormSheetState extends State<DebtFormSheet> {
     }
   }
 
-  void _submit() {
+  String _walletName(int? id) {
+    if (id == null) return 'None';
+    for (final w in widget.wallets) {
+      if (w.id == id) return w.name;
+    }
+    return 'Wallet';
+  }
+
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final parsed = MoneyAmount.tryParse(
       _amountController.text.trim(),
@@ -104,19 +147,86 @@ class _DebtFormSheetState extends State<DebtFormSheet> {
     if (parsed == null || !parsed.isPositive) return;
 
     final hasWallets = widget.wallets.isNotEmpty;
-    Navigator.of(context).pop(
-      DebtFormResult(
-        personName: _personController.text.trim(),
-        direction: _direction,
-        currencyCode: _currency.code,
-        principalMinor: parsed.minorUnits,
-        initialWalletId:
-            hasWallets && _recordInitialWalletTx ? _initialWalletId : null,
-        repaymentWalletId:
-            hasWallets && _useRepaymentWallet ? _repaymentWalletId : null,
-        autoPay: hasWallets && _useRepaymentWallet && _dueDate != null && _autoPay,
-        dueDate: _dueDate != null ? DateFormatters.toIsoDate(_dueDate!) : null,
-        note: _noteController.text.trim(),
+    final nextRepaymentWalletId =
+        hasWallets && _useRepaymentWallet ? _repaymentWalletId : null;
+    final nextDueDate = _dueDate != null
+        ? DateFormatters.toIsoDate(_dueDate!)
+        : null;
+    final nextAutoPay =
+        nextRepaymentWalletId != null && nextDueDate != null && _autoPay;
+
+    final result = DebtFormResult(
+      personName: _personController.text.trim(),
+      direction: _direction,
+      currencyCode: _currency.code,
+      principalMinor: parsed.minorUnits,
+      initialWalletId: !_isEditing && hasWallets && _recordInitialWalletTx
+          ? _initialWalletId
+          : null,
+      repaymentWalletId: nextRepaymentWalletId,
+      autoPay: nextAutoPay,
+      dueDate: nextDueDate,
+      note: _noteController.text.trim(),
+    );
+
+    if (_isEditing) {
+      final confirmed = await _confirmEditImpact(widget.existingDebt!, result);
+      if (confirmed != true || !mounted) return;
+    }
+
+    if (mounted) Navigator.of(context).pop(result);
+  }
+
+  Future<bool?> _confirmEditImpact(Debt oldDebt, DebtFormResult next) {
+    final oldCur = CurrencyConfig.byCode(oldDebt.currencyCode);
+    final newCur = CurrencyConfig.byCode(next.currencyCode);
+    final oldPrincipal = MoneyAmount(oldDebt.principalMinor);
+    final newPrincipal = MoneyAmount(next.principalMinor);
+    final paid = MoneyAmount(oldDebt.paidMinor);
+    final newRemainingMinor = next.principalMinor - oldDebt.paidMinor;
+    final newRemaining = MoneyAmount(
+      newRemainingMinor > 0 ? newRemainingMinor : 0,
+    );
+    final willBeSettled = oldDebt.paidMinor >= next.principalMinor;
+
+    final impacts = <String>[
+      if (oldDebt.principalMinor != next.principalMinor ||
+          oldDebt.currencyCode != next.currencyCode)
+        '• Total amount: ${oldPrincipal.format(currency: oldCur)} → ${newPrincipal.format(currency: newCur)}',
+      '• Already paid: ${paid.format(currency: newCur)}',
+      '• New remaining balance: ${newRemaining.format(currency: newCur)}',
+      if (!oldDebt.isSettled && willBeSettled)
+        '• Status will change from Open → Settled (already paid covers the new amount).',
+      if (oldDebt.isSettled && !willBeSettled)
+        '• Status will reopen from Settled → Open.',
+      if (oldDebt.direction != next.direction.dbValue)
+        '• Direction changes to "${next.direction == DebtDirection.borrowed ? 'I owe' : 'Owed to me'}".',
+      if (oldDebt.repaymentWalletId != next.repaymentWalletId)
+        '• Linked wallet: ${_walletName(oldDebt.repaymentWalletId)} → ${_walletName(next.repaymentWalletId)}',
+      if (oldDebt.autoPay != next.autoPay)
+        '• Auto-settlement on due date: ${next.autoPay ? 'Enabled' : 'Disabled'}',
+      '• Existing payment records and past wallet transactions will NOT be modified.',
+    ];
+
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirm Debt Changes'),
+        content: SingleChildScrollView(
+          child: Text(
+            'Here is what will happen after saving:\n\n${impacts.join('\n')}',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Confirm & Save'),
+          ),
+        ],
       ),
     );
   }
@@ -131,7 +241,7 @@ class _DebtFormSheetState extends State<DebtFormSheet> {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
-        AppSpacing.lg,
+        0,
         AppSpacing.lg,
         AppSpacing.lg + bottomInset,
       ),
@@ -143,7 +253,7 @@ class _DebtFormSheetState extends State<DebtFormSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'New Debt / Loan',
+                _isEditing ? 'Edit Debt / Loan' : 'New Debt / Loan',
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -233,19 +343,34 @@ class _DebtFormSheetState extends State<DebtFormSheet> {
                 ),
                 leading: const Icon(Icons.calendar_today_rounded, size: 20),
                 title: const Text('Due Date (optional)'),
-                trailing: Text(
-                  _dueDate == null
-                      ? 'None'
-                      : DateFormatters.formatFriendlyDate(
-                          DateFormatters.toIsoDate(_dueDate!),
-                        ),
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _dueDate == null
+                          ? 'None'
+                          : DateFormatters.formatFriendlyDate(
+                              DateFormatters.toIsoDate(_dueDate!),
+                            ),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (_dueDate != null)
+                      IconButton(
+                        tooltip: 'Clear due date',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() {
+                          _dueDate = null;
+                          _autoPay = false;
+                        }),
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                      ),
+                  ],
                 ),
                 onTap: _pickDueDate,
               ),
-              if (hasWallets) ...[
+              if (hasWallets && !_isEditing) ...[
                 const SizedBox(height: AppSpacing.md),
                 Card(
                   child: Padding(
@@ -304,6 +429,8 @@ class _DebtFormSheetState extends State<DebtFormSheet> {
                     ),
                   ),
                 ),
+              ],
+              if (hasWallets) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Card(
                   child: Padding(
@@ -390,7 +517,9 @@ class _DebtFormSheetState extends State<DebtFormSheet> {
               const SizedBox(height: AppSpacing.lg),
               FilledButton(
                 onPressed: _submit,
-                child: const Text('Save Record'),
+                child: Text(
+                  _isEditing ? 'Review & Save Changes' : 'Save Record',
+                ),
               ),
             ],
           ),

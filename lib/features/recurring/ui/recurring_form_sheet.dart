@@ -36,16 +36,19 @@ final class RecurringFormResult {
   final bool autoPost;
 }
 
-/// Modal bottom sheet for creating a recurring income, expense, or transfer.
+/// Modal bottom sheet for creating or editing a recurring income, expense, or
+/// transfer rule.
 class RecurringFormSheet extends StatefulWidget {
   const RecurringFormSheet({
     super.key,
     required this.wallets,
     required this.categories,
+    this.existingRule,
   });
 
   final List<Wallet> wallets;
   final List<Category> categories;
+  final RecurringRule? existingRule;
 
   @override
   State<RecurringFormSheet> createState() => _RecurringFormSheetState();
@@ -65,15 +68,53 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
   DateTime _nextRunDate = DateTime.now();
   bool _autoPost = true;
 
+  bool get _isEditing => widget.existingRule != null;
+
   @override
   void initState() {
     super.initState();
-    _walletId = widget.wallets.first.id;
-    _currency = CurrencyConfig.byCode(widget.wallets.first.defaultCurrencyCode);
-    if (widget.wallets.length > 1) {
-      _toWalletId = widget.wallets[1].id;
+    final existing = widget.existingRule;
+    if (existing != null) {
+      _type = TransactionType.fromDb(existing.type);
+      _cadence = RecurringCadence.fromDb(existing.cadence);
+      _currency = CurrencyConfig.byCode(existing.currencyCode);
+      _titleController.text = existing.title;
+      _amountController.text = _plainDecimal(existing.amountMinor, _currency);
+      _walletId = widget.wallets.any((w) => w.id == existing.walletId)
+          ? existing.walletId
+          : widget.wallets.first.id;
+      if (existing.toWalletId != null &&
+          widget.wallets.any((w) => w.id == existing.toWalletId)) {
+        _toWalletId = existing.toWalletId;
+      } else if (widget.wallets.length > 1) {
+        _toWalletId = widget.wallets[1].id;
+      }
+      _categoryId = existing.categoryId;
+      _nextRunDate =
+          DateFormatters.tryParseIsoDate(existing.nextRunDate) ??
+          DateTime.now();
+      _autoPost = existing.autoPost;
+    } else {
+      _walletId = widget.wallets.first.id;
+      _currency = CurrencyConfig.byCode(
+        widget.wallets.first.defaultCurrencyCode,
+      );
+      if (widget.wallets.length > 1) {
+        _toWalletId = widget.wallets[1].id;
+      }
     }
     _syncCategory();
+  }
+
+  static String _plainDecimal(int minor, CurrencyConfig currency) {
+    final factor = currency.minorUnitsPerMajor;
+    if (currency.decimalDigits == 0) return minor.toString();
+    final whole = minor ~/ factor;
+    final frac = (minor % factor).toString().padLeft(
+      currency.decimalDigits,
+      '0',
+    );
+    return '$whole.$frac';
   }
 
   void _syncCategory() {
@@ -169,7 +210,7 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'New Recurring Rule',
+                _isEditing ? 'Edit Recurring Rule' : 'New Recurring Rule',
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -357,7 +398,7 @@ class _RecurringFormSheetState extends State<RecurringFormSheet> {
               const SizedBox(height: AppSpacing.md),
               FilledButton(
                 onPressed: _submit,
-                child: const Text('Save Recurring Rule'),
+                child: Text(_isEditing ? 'Save Changes' : 'Save Recurring Rule'),
               ),
             ],
           ),

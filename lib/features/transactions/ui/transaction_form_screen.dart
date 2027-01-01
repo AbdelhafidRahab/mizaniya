@@ -9,6 +9,7 @@ import 'package:mizaniya/core/money/currency_config.dart';
 import 'package:mizaniya/core/money/insufficient_funds_exception.dart';
 import 'package:mizaniya/core/money/money_amount.dart';
 import 'package:mizaniya/core/routing/routes.dart';
+import 'package:mizaniya/core/theming/colors.dart';
 import 'package:mizaniya/core/theming/styles.dart';
 import 'package:mizaniya/core/widgets/empty_state.dart';
 import 'package:mizaniya/features/debts/data/repos/debt_repository.dart';
@@ -18,7 +19,8 @@ import 'package:mizaniya/features/transactions/data/repos/transaction_repository
 import 'package:mizaniya/features/wallets/data/repos/wallet_repository.dart';
 
 /// Entry form for logging Income, Expense, or atomic Transfers (same-currency
-/// or cross-currency) with linked-card awareness and inline category creation.
+/// or cross-currency) with Quick Templates dropdown, always-available quantity
+/// multiplier, and full category management.
 class TransactionFormScreen extends StatefulWidget {
   const TransactionFormScreen({
     super.key,
@@ -66,7 +68,14 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   @override
   void initState() {
     super.initState();
+    _amountController.addListener(_onAmountChanged);
     _loadData();
+  }
+
+  void _onAmountChanged() {
+    if (mounted && _quantity > 1) {
+      setState(() {});
+    }
   }
 
   Future<void> _loadData() async {
@@ -112,7 +121,15 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     }
   }
 
-  void _applyTemplate(TransactionTemplate template) {
+  void _selectTemplateById(int? templateId) {
+    if (templateId == null) {
+      setState(() {
+        _selectedTemplate = null;
+        _quantity = 1;
+      });
+      return;
+    }
+    final template = _templates.firstWhere((t) => t.id == templateId);
     final currency = CurrencyConfig.byCode(template.currencyCode);
     setState(() {
       _selectedTemplate = template;
@@ -130,24 +147,17 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       } else {
         _syncDefaultCategory();
       }
-      _syncTemplateAmountAndName();
+      _amountController.text = _plainDecimal(
+        template.unitAmountMinor,
+        currency,
+      );
+      _noteController.text = template.name;
     });
   }
 
   void _updateQuantity(int nextQty) {
-    if (nextQty < 1 || nextQty > 999 || _selectedTemplate == null) return;
-    setState(() {
-      _quantity = nextQty;
-      _syncTemplateAmountAndName();
-    });
-  }
-
-  void _syncTemplateAmountAndName() {
-    final tpl = _selectedTemplate;
-    if (tpl == null) return;
-    final totalMinor = tpl.unitAmountMinor * _quantity;
-    _amountController.text = _plainDecimal(totalMinor, _currency);
-    _noteController.text = _quantity > 1 ? '${tpl.name} ×$_quantity' : tpl.name;
+    if (nextQty < 1 || nextQty > 999) return;
+    setState(() => _quantity = nextQty);
   }
 
   static String _plainDecimal(int minor, CurrencyConfig currency) {
@@ -169,13 +179,13 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       _templates = refreshed;
       if (_selectedTemplate?.id == template.id) {
         _selectedTemplate = null;
-        _quantity = 1;
       }
     });
   }
 
   @override
   void dispose() {
+    _amountController.removeListener(_onAmountChanged);
     _amountController.dispose();
     _convertedController.dispose();
     _noteController.dispose();
@@ -194,20 +204,25 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     }
   }
 
-  Future<void> _showCreateCategoryDialog() async {
-    final kind = _type == TransactionType.income
-        ? CategoryKind.income
-        : CategoryKind.expense;
-    final nameController = TextEditingController();
+  Future<void> _showCategoryEditorSheet({Category? existing}) async {
+    final isEdit = existing != null;
+    final kind = existing != null
+        ? CategoryKind.fromDb(existing.kind)
+        : (_type == TransactionType.income
+              ? CategoryKind.income
+              : CategoryKind.expense);
+    final nameController = TextEditingController(text: existing?.name ?? '');
     final searchController = TextEditingController();
-    var selectedIconKey = kind == CategoryKind.income
-        ? 'payments'
-        : 'shopping_cart';
-    var selectedColorHex = FinanceIcons.categoryColors.first;
+    var selectedIconKey =
+        existing?.iconKey ??
+        (kind == CategoryKind.income ? 'payments' : 'shopping_cart');
+    var selectedColorHex =
+        existing?.colorHex ?? FinanceIcons.categoryColors.first;
 
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      showDragHandle: true,
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
@@ -221,7 +236,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 AppSpacing.lg,
-                AppSpacing.lg,
+                0,
                 AppSpacing.lg,
                 AppSpacing.lg + bottomInset,
               ),
@@ -247,7 +262,9 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Text(
-                            'New ${kind == CategoryKind.income ? 'Income' : 'Expense'} Category',
+                            isEdit
+                                ? 'Edit Category'
+                                : 'New ${kind == CategoryKind.income ? 'Income' : 'Expense'} Category',
                             style: theme.textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.w800,
                             ),
@@ -258,7 +275,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                     const SizedBox(height: AppSpacing.md),
                     TextField(
                       controller: nameController,
-                      autofocus: true,
+                      autofocus: !isEdit,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(
                         labelText: 'Category Name',
@@ -309,61 +326,81 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                     TextField(
                       controller: searchController,
                       onChanged: (_) => setModalState(() {}),
-                      decoration: const InputDecoration(
-                        hintText: 'Search icon (e.g. cafe, car, wifi)...',
-                        prefixIcon: Icon(Icons.search_rounded),
+                      decoration: InputDecoration(
+                        hintText:
+                            'Search ${FinanceIcons.catalogCount}+ icons (e.g. coffee, car, book)...',
+                        prefixIcon: const Icon(Icons.search_rounded),
                         isDense: true,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     SizedBox(
-                      height: 176,
-                      child: GridView.builder(
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 6,
-                              mainAxisSpacing: AppSpacing.xs,
-                              crossAxisSpacing: AppSpacing.xs,
-                            ),
-                        itemCount: icons.length,
-                        itemBuilder: (context, index) {
-                          final key = icons[index];
-                          final isSelected = key == selectedIconKey;
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(AppRadii.md),
-                            onTap: () =>
-                                setModalState(() => selectedIconKey = key),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? accent.withValues(alpha: 0.18)
-                                    : theme.colorScheme.surface,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.md,
-                                ),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? accent
-                                      : theme.colorScheme.outline,
-                                  width: isSelected ? 1.5 : 1,
+                      height: 200,
+                      child: icons.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No icons match "${searchController.text}".',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
-                              child: Icon(
-                                FinanceIcons.resolve(key),
-                                size: 22,
-                                color: isSelected
-                                    ? accent
-                                    : theme.colorScheme.onSurfaceVariant,
-                              ),
+                            )
+                          : GridView.builder(
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 6,
+                                    mainAxisSpacing: AppSpacing.xs,
+                                    crossAxisSpacing: AppSpacing.xs,
+                                  ),
+                              itemCount: icons.length > 180
+                                  ? 180
+                                  : icons.length,
+                              itemBuilder: (context, index) {
+                                final key = icons[index];
+                                final isSelected = key == selectedIconKey;
+                                return Tooltip(
+                                  message: key.replaceAll('_', ' '),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.md,
+                                    ),
+                                    onTap: () => setModalState(
+                                      () => selectedIconKey = key,
+                                    ),
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? accent.withValues(alpha: 0.18)
+                                            : theme.colorScheme.surface,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.md,
+                                        ),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? accent
+                                              : theme.colorScheme.outline,
+                                          width: isSelected ? 1.5 : 1,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        FinanceIcons.resolve(key),
+                                        size: 22,
+                                        color: isSelected
+                                            ? accent
+                                            : theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
-                          );
-                        },
-                      ),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     FilledButton(
                       onPressed: () => Navigator.of(sheetContext).pop(true),
-                      child: const Text('Create Category'),
+                      child: Text(isEdit ? 'Save Changes' : 'Create Category'),
                     ),
                   ],
                 ),
@@ -377,18 +414,197 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     final name = nameController.text.trim();
     if (confirmed != true || name.isEmpty) return;
 
-    final newId = await widget.categoryRepository.createCategory(
-      name: name,
-      kind: kind,
-      iconKey: selectedIconKey,
-      colorHex: selectedColorHex,
+    if (isEdit) {
+      await widget.categoryRepository.updateCategory(
+        id: existing.id,
+        name: name,
+        iconKey: selectedIconKey,
+        colorHex: selectedColorHex,
+      );
+      final refreshed = await widget.categoryRepository.getCategories();
+      if (!mounted) return;
+      setState(() => _categories = refreshed);
+    } else {
+      final newId = await widget.categoryRepository.createCategory(
+        name: name,
+        kind: kind,
+        iconKey: selectedIconKey,
+        colorHex: selectedColorHex,
+      );
+      final refreshed = await widget.categoryRepository.getCategories();
+      if (!mounted) return;
+      setState(() {
+        _categories = refreshed;
+        _categoryId = newId;
+      });
+    }
+  }
+
+  Future<void> _showManageCategoriesSheet() async {
+    final kind = _type == TransactionType.income
+        ? CategoryKind.income
+        : CategoryKind.expense;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final cats = _categories
+                .where((c) => c.kind == kind.dbValue)
+                .toList(growable: false);
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  0,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Manage ${kind == CategoryKind.income ? 'Income' : 'Expense'} Categories',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            Navigator.of(sheetContext).pop();
+                            await _showCategoryEditorSheet();
+                          },
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('New'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 380),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: cats.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final cat = cats[index];
+                          final accent = FinanceIcons.parseHexColor(
+                            cat.colorHex,
+                          );
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.sm,
+                                ),
+                              ),
+                              child: Icon(
+                                FinanceIcons.resolve(cat.iconKey),
+                                size: 18,
+                                color: accent,
+                              ),
+                            ),
+                            title: Text(
+                              cat.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            trailing: PopupMenuButton<String>(
+                              onSelected: (action) async {
+                                if (action == 'edit') {
+                                  Navigator.of(sheetContext).pop();
+                                  await _showCategoryEditorSheet(existing: cat);
+                                } else if (action == 'delete') {
+                                  final deleted = await _confirmDeleteCategory(
+                                    cat,
+                                  );
+                                  if (deleted && sheetContext.mounted) {
+                                    setSheetState(() {});
+                                  }
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: Text('Edit category'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: Text(
+                                    'Delete category',
+                                    style: TextStyle(color: AppColors.error),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
+  }
+
+  Future<bool> _confirmDeleteCategory(Category cat) async {
+    final usage = await widget.categoryRepository.countCategoryUsage(cat.id);
+    if (!mounted) return false;
+
+    final impactLines = <String>[
+      if (usage.transactions > 0)
+        '• ${usage.transactions} past transaction${usage.transactions == 1 ? '' : 's'} will remain in your Ledger without a category.',
+      if (usage.budgets > 0)
+        '• ${usage.budgets} monthly budget${usage.budgets == 1 ? '' : 's'} for this category will be removed.',
+      if (usage.transactions == 0 && usage.budgets == 0)
+        '• No transactions or budgets currently use this category.',
+    ];
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete "${cat.name}"?'),
+        content: Text(
+          'What will happen:\n${impactLines.join('\n')}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return false;
+
+    await widget.categoryRepository.deleteCategory(cat.id);
     final refreshed = await widget.categoryRepository.getCategories();
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() {
       _categories = refreshed;
-      _categoryId = newId;
+      _syncDefaultCategory();
     });
+    return true;
   }
 
   Future<void> _submit() async {
@@ -396,16 +612,23 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     final walletId = _walletId;
     if (walletId == null) return;
 
-    final amount = MoneyAmount.tryParse(
+    final unitAmount = MoneyAmount.tryParse(
       _amountController.text.trim(),
       currency: _currency,
     );
-    if (amount == null || !amount.isPositive) {
+    if (unitAmount == null || !unitAmount.isPositive) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter a positive amount.')),
       );
       return;
     }
+
+    final effectiveQty = _type == TransactionType.transfer ? 1 : _quantity;
+    final totalAmount = MoneyAmount(unitAmount.minorUnits * effectiveQty);
+    final rawName = _noteController.text.trim();
+    final savedNote = effectiveQty > 1
+        ? '$rawName ($effectiveQty× ${unitAmount.format(currency: _currency)})'
+        : rawName;
 
     setState(() => _isSaving = true);
     try {
@@ -431,28 +654,30 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           fromWalletId: walletId,
           toWalletId: toId,
           currencyCode: _currency.code,
-          amountMinor: amount.minorUnits,
+          amountMinor: unitAmount.minorUnits,
           toCurrencyCode: _isCrossCurrency ? _toCurrency.code : null,
           convertedAmountMinor: convertedMinor,
           occurredOn: dateIso,
-          note: _noteController.text.trim(),
+          note: rawName,
         );
       } else {
         await widget.transactionRepository.recordIncomeOrExpense(
           type: _type,
           walletId: walletId,
           currencyCode: _currency.code,
-          amountMinor: amount.minorUnits,
+          amountMinor: totalAmount.minorUnits,
           occurredOn: dateIso,
           categoryId: _categoryId,
-          note: _noteController.text.trim(),
+          note: savedNote,
         );
         if (_saveAsTemplate) {
+          // Always save template with unit price & base name so future
+          // multiplications stay exact.
           await widget.templateRepository.createTemplate(
-            name: _noteController.text.trim(),
+            name: rawName,
             type: _type,
             currencyCode: _currency.code,
-            unitAmountMinor: amount.minorUnits,
+            unitAmountMinor: unitAmount.minorUnits,
             walletId: walletId,
             categoryId: _categoryId,
           );
@@ -462,7 +687,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       if (mounted) context.pop(true);
     } on InsufficientFundsException catch (e) {
       if (!mounted) return;
-      await _handleInsufficientFunds(e, amount);
+      await _handleInsufficientFunds(e, totalAmount, savedNote);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -476,6 +701,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   Future<void> _handleInsufficientFunds(
     InsufficientFundsException error,
     MoneyAmount amount,
+    String savedNote,
   ) async {
     final isExpense = _type == TransactionType.expense;
     final action = await showDialog<String>(
@@ -549,7 +775,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
         currencyCode: _currency.code,
         principalMinor: amount.minorUnits,
         categoryId: _categoryId,
-        note: _noteController.text.trim(),
+        note: savedNote,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -564,6 +790,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     if (_isLoading) {
       return Scaffold(
@@ -579,7 +806,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
           icon: Icons.account_balance_wallet_rounded,
           title: 'Create a wallet first',
           message:
-              'You need at least one wallet (Cash, Bank/CCP, Card, or Savings) before recording transactions.',
+              'You need at least one wallet (Cash, Bank, Card, or Savings) before recording transactions.',
           action: FilledButton.icon(
             onPressed: () async {
               await context.push(AppRoutes.newWallet);
@@ -602,6 +829,14 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
         )
         .toList(growable: false);
 
+    final parsedUnit = MoneyAmount.tryParse(
+      _amountController.text.trim(),
+      currency: _currency,
+    );
+    final computedTotal = parsedUnit != null && parsedUnit.isPositive
+        ? MoneyAmount(parsedUnit.minorUnits * _quantity)
+        : null;
+
     return Scaffold(
       appBar: AppBar(title: const Text('New Transaction')),
       body: Align(
@@ -614,77 +849,46 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
               padding: const EdgeInsets.all(AppSpacing.md),
               children: [
                 if (_templates.isNotEmpty) ...[
-                  Text(
-                    'Quick Templates',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  SizedBox(
-                    height: 44,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _templates.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(width: AppSpacing.xs),
-                      itemBuilder: (context, index) {
-                        final tpl = _templates[index];
-                        final tplCur = CurrencyConfig.byCode(tpl.currencyCode);
-                        final isSelected = _selectedTemplate?.id == tpl.id;
-                        return InputChip(
-                          selected: isSelected,
-                          label: Text(
-                            '${tpl.name} • ${MoneyAmount(tpl.unitAmountMinor).format(currency: tplCur)}',
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<int?>(
+                          isExpanded: true,
+                          initialValue: _selectedTemplate?.id,
+                          decoration: const InputDecoration(
+                            labelText: 'Quick Template (optional)',
+                            prefixIcon: Icon(Icons.bolt_rounded, size: 20),
                           ),
-                          onPressed: () => _applyTemplate(tpl),
-                          onDeleted: () => _deleteTemplate(tpl),
-                        );
-                      },
-                    ),
-                  ),
-                  if (_selectedTemplate != null) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                          vertical: AppSpacing.xs,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Quantity (${_selectedTemplate!.name})',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                          items: [
+                            const DropdownMenuItem<int?>(
+                              value: null,
+                              child: Text('None (custom entry)'),
+                            ),
+                            for (final tpl in _templates)
+                              DropdownMenuItem<int?>(
+                                value: tpl.id,
+                                child: Text(
+                                  '${tpl.name} • ${MoneyAmount(tpl.unitAmountMinor).format(currency: CurrencyConfig.byCode(tpl.currencyCode))}',
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'Decrease quantity',
-                              onPressed: _quantity > 1
-                                  ? () => _updateQuantity(_quantity - 1)
-                                  : null,
-                              icon: const Icon(Icons.remove_circle_outline),
-                            ),
-                            Text(
-                              '$_quantity',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: AppTheme.tabularFigures,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Increase quantity',
-                              onPressed: () => _updateQuantity(_quantity + 1),
-                              icon: const Icon(Icons.add_circle_outline),
-                            ),
                           ],
+                          onChanged: _selectTemplateById,
                         ),
                       ),
-                    ),
-                  ],
+                      if (_selectedTemplate != null) ...[
+                        const SizedBox(width: AppSpacing.xs),
+                        IconButton(
+                          tooltip: 'Delete selected template',
+                          onPressed: () => _deleteTemplate(_selectedTemplate!),
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                   const SizedBox(height: AppSpacing.md),
                 ],
                 SegmentedButton<TransactionType>(
@@ -709,6 +913,9 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                   onSelectionChanged: (set) {
                     setState(() {
                       _type = set.first;
+                      if (_type == TransactionType.transfer) {
+                        _quantity = 1;
+                      }
                       _syncDefaultCategory();
                     });
                   },
@@ -725,7 +932,10 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                           decimal: true,
                         ),
                         decoration: InputDecoration(
-                          labelText: 'Amount',
+                          labelText:
+                              _type != TransactionType.transfer && _quantity > 1
+                              ? 'Unit Price'
+                              : 'Amount',
                           suffixText: _currency.symbol,
                         ),
                         validator: (v) {
@@ -743,6 +953,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: DropdownButtonFormField<CurrencyConfig>(
+                        isExpanded: true,
                         initialValue: _currency,
                         decoration: const InputDecoration(
                           labelText: 'Currency',
@@ -758,8 +969,82 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                     ),
                   ],
                 ),
+                if (_type != TransactionType.transfer) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xs,
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Quantity Multiplier',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Decrease quantity',
+                                onPressed: _quantity > 1
+                                    ? () => _updateQuantity(_quantity - 1)
+                                    : null,
+                                icon: const Icon(Icons.remove_circle_outline),
+                              ),
+                              Text(
+                                '${_quantity}x',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: AppTheme.tabularFigures,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Increase quantity',
+                                onPressed: () => _updateQuantity(_quantity + 1),
+                                icon: const Icon(Icons.add_circle_outline),
+                              ),
+                            ],
+                          ),
+                          if (_quantity > 1 && computedTotal != null)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.xs,
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    '$_quantity × ${parsedUnit!.format(currency: _currency)}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                      fontFeatures: AppTheme.tabularFigures,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Total: ${computedTotal.format(currency: _currency)}',
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: colorScheme.primary,
+                                      fontWeight: FontWeight.w800,
+                                      fontFeatures: AppTheme.tabularFigures,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
                   initialValue: _walletId,
                   decoration: InputDecoration(
                     labelText: _type == TransactionType.transfer
@@ -774,6 +1059,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                           w.linkedWalletId != null
                               ? '${w.name} (Linked Card)'
                               : '${w.name} (${w.defaultCurrencyCode})',
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                   ],
@@ -789,6 +1075,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                 if (_type == TransactionType.transfer) ...[
                   const SizedBox(height: AppSpacing.md),
                   DropdownButtonFormField<int>(
+                    isExpanded: true,
                     initialValue: _toWalletId,
                     decoration: const InputDecoration(labelText: 'To Wallet'),
                     items: [
@@ -797,6 +1084,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                           value: w.id,
                           child: Text(
                             '${w.name} (${w.defaultCurrencyCode})',
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                     ],
@@ -843,6 +1131,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: DropdownButtonFormField<CurrencyConfig>(
+                            isExpanded: true,
                             initialValue: _toCurrency,
                             decoration: const InputDecoration(
                               labelText: 'To Currency',
@@ -862,16 +1151,22 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                 ] else ...[
                   const SizedBox(height: AppSpacing.md),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Category',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text(
+                          'Category',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       TextButton.icon(
-                        onPressed: _showCreateCategoryDialog,
+                        onPressed: _showManageCategoriesSheet,
+                        icon: const Icon(Icons.more_vert_rounded, size: 18),
+                        label: const Text('Manage'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _showCategoryEditorSheet(),
                         icon: const Icon(Icons.add_rounded, size: 18),
                         label: const Text('New'),
                       ),
@@ -923,7 +1218,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
                     labelText: 'Name',
-                    hintText: 'e.g. Supermarket, Monthly Salary, Coffee',
+                    hintText: 'e.g. Yogurt, Supermarket, Monthly Salary',
                   ),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) {
@@ -939,8 +1234,10 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                     value: _saveAsTemplate,
                     onChanged: (v) => setState(() => _saveAsTemplate = v),
                     title: const Text('Save as Quick Template'),
-                    subtitle: const Text(
-                      'Reuse this item with a quantity multiplier next time.',
+                    subtitle: Text(
+                      _quantity > 1 && parsedUnit != null
+                          ? 'Saves unit price (${parsedUnit.format(currency: _currency)}) for quick reuse.'
+                          : 'Reuse this item with a quantity multiplier next time.',
                     ),
                   ),
                 ],
@@ -953,7 +1250,13 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Save Transaction'),
+                      : Text(
+                          _type != TransactionType.transfer &&
+                                  _quantity > 1 &&
+                                  computedTotal != null
+                              ? 'Save (${computedTotal.format(currency: _currency)})'
+                              : 'Save Transaction',
+                        ),
                 ),
               ],
             ),

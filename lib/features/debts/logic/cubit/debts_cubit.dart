@@ -100,6 +100,33 @@ class DebtsCubit extends Cubit<DebtsState> {
   Stream<List<DebtPayment>> watchPaymentsForDebt(int debtId) =>
       _debtRepo.watchPaymentsForDebt(debtId);
 
+  Future<void> updateDebt({
+    required int id,
+    required String personName,
+    required DebtDirection direction,
+    required String currencyCode,
+    required int principalMinor,
+    int? repaymentWalletId,
+    bool autoPay = false,
+    String? dueDate,
+    String note = '',
+  }) async {
+    await _debtRepo.updateDebt(
+      id: id,
+      personName: personName,
+      direction: direction,
+      currencyCode: currencyCode,
+      principalMinor: principalMinor,
+      repaymentWalletId: repaymentWalletId,
+      autoPay: autoPay,
+      dueDate: dueDate,
+      note: note,
+    );
+    if (autoPay && dueDate != null) {
+      await _debtRepo.processDueAutoPayDebts();
+    }
+  }
+
   Future<void> deleteDebt(int id) async {
     await _debtRepo.deleteDebt(id);
   }

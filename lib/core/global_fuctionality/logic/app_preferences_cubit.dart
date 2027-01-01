@@ -51,6 +51,12 @@ class AppPreferencesCubit extends Cubit<AppPreferences> {
     }
   }
 
+  Future<void> toggleHideBalances() async {
+    final next = !state.hideBalances;
+    emit(state.copyWith(hideBalances: next));
+    await _settings.setString(PreferenceKeys.hideBalances, next.toString());
+  }
+
   @override
   Future<void> close() async {
     await _subscription?.cancel();
