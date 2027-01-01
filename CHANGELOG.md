@@ -5,6 +5,13 @@ All notable changes to **Mizaniya** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2027-01-01
+
+### Added
+- **Signed Android Releases:** Automatic `android/key.properties` keystore loading in `build.gradle.kts` for seamless in-place updates on all future GitHub Releases.
+- **Native Android Save to Device:** Added Android Storage Access Framework (`ACTION_CREATE_DOCUMENT`) file saver and Save/Share choice sheet for CSV and JSON backup exports.
+- **Daily Overview & Quick Templates:** Default wallet + session-only Overview AppBar switcher, AppBar Balance + separate Debt strip, Today's daily Income/Expense, scrollable day-by-day monthly chart, date-grouped Recent Activity, and Quick Templates with quantity stepper (schema v3).
+
 ## [0.1.0] - 2026-12-23
 
 ### Added
